@@ -4,23 +4,46 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>3D VRM 스테이지 — VTuber Face Tracker PC</title>
+  <meta name="theme-color" content="#F5F5F7">
   <link rel="stylesheet" href="styles.css">
   <style>
-    .stage-wrap { position: relative; width: 100%; min-height: 420px; height: 68vh; border-radius: 16px; overflow: hidden; border: 1px solid var(--hair); background: #111827; }
+    .stage-wrap { position: relative; width: 100%; min-height: 420px; height: 68vh; border-radius: 20px; overflow: hidden; border: 1px solid var(--hair); background: #1d1d1f; box-shadow: var(--shadow); }
     #stage-canvas { display: block; width: 100%; height: 100%; }
-    .stage-bg-checker { background: conic-gradient(#e2e8f0 25%, #ffffff 0 50%, #e2e8f0 0 75%, #ffffff 0) 0 0 / 32px 32px !important; }
+    .stage-bg-checker { background: conic-gradient(#e8e8ed 25%, #ffffff 0 50%, #e8e8ed 0 75%, #ffffff 0) 0 0 / 32px 32px !important; }
     .stage-bg-green { background: #00ff00 !important; }
     .stage-bg-blue { background: #0000ff !important; }
-    .stage-bg-dark { background: #111827 !important; }
-    .stage-hud { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; pointer-events: none; }
-    .pill { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; background: rgba(255,255,255,0.92); color: #0f172a; border: 1px solid var(--hair); }
+    .stage-bg-dark { background: #1d1d1f !important; }
+    .stage-hud { position: absolute; left: 12px; top: 12px; right: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; pointer-events: none; }
+    .pill {
+      display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border-radius: 980px;
+      font-size: 13px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink);
+      background: var(--glass); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+      border: 1px solid var(--hair); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
     .pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
-    .pill.ok { background: #d1fae5; color: #065f46; }
-    .pill.err { background: #fee2e2; color: #991b1b; }
-    .drop-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: #ffffff; font-weight: 700; padding: 24px; pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
-    .stage-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 12px; }
-    .stage-controls label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14.5px; }
-    .stage-controls select, .stage-controls input[type="file"] { min-height: 44px; font: inherit; border-radius: 10px; border: 1px solid var(--border); padding: 6px 10px; background: #fff; }
+    .pill.ok { background: var(--ok-bg); color: var(--ok-ink); }
+    .pill.err { background: var(--err-bg); color: var(--err-ink); }
+    .drop-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; pointer-events: none; }
+    .drop-hint span {
+      display: inline-block; max-width: 100%; padding: 12px 22px; border-radius: 980px;
+      color: #ffffff; font-weight: 600; font-size: 15px; letter-spacing: -0.01em;
+      background: rgba(29, 29, 31, 0.72); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+      border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    }
+    .stage-controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-top: 14px; }
+    .stage-controls label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14.5px; font-weight: 500; white-space: nowrap; }
+    .stage-controls .file-label { flex: 0 1 auto; max-width: 100%; }
+    .stage-controls select, .stage-controls input[type="file"] {
+      min-height: 44px; max-width: 100%; font: inherit; font-weight: 400; font-size: 15px; color: var(--ink);
+      border-radius: 12px; border: 1px solid var(--hair-strong); padding: 8px 12px; background: var(--panel);
+      box-shadow: var(--shadow);
+    }
+    .stage-controls select:hover, .stage-controls input[type="file"]:hover { border-color: var(--border); }
+    .stage-controls .file-label input[type="file"] { flex: 1 1 140px; min-width: 0; width: 220px; }
+    @media (max-width: 640px) {
+      .stage-controls .file-label { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; }
+      .stage-controls .file-label input[type="file"] { flex: 1 1 100%; width: 100%; }
+    }
   </style>
   <script type="importmap">
   {
@@ -62,7 +85,7 @@
           <span class="pill" id="hud-emotion">감정: —</span>
           <span class="pill" id="hud-fps">0 fps</span>
         </div>
-        <div class="drop-hint" id="drop-hint">.vrm 파일을 여기로 끌어다 놓으세요</div>
+        <div class="drop-hint" id="drop-hint"><span>.vrm 파일을 여기로 끌어다 놓으세요</span></div>
       </div>
 
       <div class="stage-controls">
@@ -80,7 +103,7 @@
             <option value="high">고품질 (그림자·안티앨리어싱·2× 픽셀)</option>
           </select>
         </label>
-        <label>아바타 파일
+        <label class="file-label">아바타 파일
           <input type="file" id="file-input" accept=".vrm,.glb" aria-label="VRM 파일 선택">
         </label>
         <a class="btn btn-light btn-small" href="index.html">← 소개 페이지</a>
