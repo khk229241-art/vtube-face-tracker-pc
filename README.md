@@ -18,6 +18,7 @@
 2. **`download_models.bat`** 더블클릭 (공식 MediaPipe 모델 약 3.6MB)
 3. **`run_tracker.bat`** 더블클릭 → **`▶ 송출 시작`**
 
+> 배포 ZIP 구성: **46개 파일 · 약 227 KB** (소스 전체 + `docs/avatar-studio/` 8개 파일)
 > Python 3.10 이상이 먼저 설치되어 있어야 합니다 (설치 시 *Add python.exe to PATH* 체크).  
 > 첫 실행에서 필요한 패키지(opencv-python, mediapipe, numpy)를 `.venv`에 자동 설치합니다.
 
@@ -46,6 +47,7 @@
 | [`bat_guide_ko.txt`](bat_guide_ko.txt) | `.bat` 3종 상세 설명 · 오류 대처 · SmartScreen |
 | [`세부 설명.txt`](세부%20설명.txt) | 모듈 · 옵션 · 프로토콜 · config 키 · CLI 상세 |
 | [`docs/index.html`](docs/index.html) | 소개 · 다운로드 · 단계별 가이드 웹앱 (GitHub Pages) |
+| [`docs/avatar-studio/index.html`](docs/avatar-studio/index.html) | 아바타 제작 스튜디오 (오프라인 웹앱 · 12장 PNGTuber 세트 + tracker 호환 ZIP) |
 | [`docs/vrm-stage.html`](docs/vrm-stage.html) | 3D VRM 웹 스테이지 (Three.js + @pixiv/three-vrm) |
 
 ---
@@ -74,6 +76,7 @@
 
 ## 아바타 스튜디오 · AI 제작 (기본 꺼짐, 버튼을 누를 때만)
 
+- **오프라인 아바타 제작 스튜디오**(`docs/avatar-studio/index.html`) — 파츠를 고르면 **12장 PNGTuber 표정 세트(512×512) + `manifest.json`** 과 tracker 호환 ZIP이 바로 만들어짐(무료·100% 오프라인). 웹: [아바타 제작 스튜디오 열기](https://khk229241-art.github.io/vtube-face-tracker-pc/avatar-studio/).
 - 무료 제작 앱 카탈로그: **VRoid Studio**(3D `.vrm` 자동 리깅·추천) · **veadotube mini**(2D PNGTuber·추천) ·
   VSeeFace · Live2D Cubism Free · 사용자 지정 `.exe` 경로.
 - 캐릭터 한 줄 설명 → **12종 일관성 표정 프롬프트**(기본 4종 + 세부 감정 8종) 자동 생성(무료·오프라인).
