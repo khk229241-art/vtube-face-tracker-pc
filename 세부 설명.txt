@@ -1,0 +1,238 @@
+================================================================================
+ 세부 설명  (모듈 · 옵션 · 프로토콜 · 도구)  —  vtube-face-tracker-pc v1.0.0
+================================================================================
+이 문서는 개발자·고급 사용자용 상세 설명입니다. 처음 쓰는 분은 README_KO.txt를,
+.bat 사용법은 bat_guide_ko.txt를 보세요.
+
+1. 폴더 구조
+--------------------------------------------------------------------------------
+app.py                     GUI(tkinter) + CLI 진입점
+tracker_core/
+  __init__.py              버전(1.0.0)
+  one_euro_filter.py       One-Euro 필터 (스칼라/딕트 벡터, NaN·Inf·dt 가드)
+  calibrator.py            정면 중립 캘리브레이션(머리 오프셋 + 표정 기준값·감도·데드존·클램프)
+  pose_math.py             오일러/쿼터니언 유틸 (외부 의존성 없음)
+  openxr_arkit_mapper.py   OpenXR 68 ↔ ARKit 52 양방향 매핑(가중치·누락 키 0.0)
+  performance.py           3단계 프리셋(low/standard/high) · 기능 토글 · 자동 부하 하향 · 배지
+  frame_interpolator.py    속도 기반 감쇠 외삽/보간 (15/30fps → 60Hz, 500ms 중립 복귀)
+  emotion_engine.py        9감정 판별(히스테리시스 + 최소 유지 140ms) + VMC/VRChat/스프라이트 매핑
+  osc_vmc_sender.py        순수 stdlib OSC 인코더/디코더 + VMC 송출 + DeltaGate + VRChat OSC + JSON UDP
+  vts_ws_client.py         VTube Studio Public API 패킷 빌더/스키마 검증 + 선택 WebSocket 서비스
+  engine_mediapipe.py      MediaPipe Face Landmarker 엔진 + CameraStream + CaptureService(재연결 백오프) + MockEngine
+  engine_gnm_adapter.py    google/GNM GLR edge_xxs 선택형 LiteRT 어댑터(랜드마크 전용·정직 안내)
+  config.py                TrackerSettings JSON 로드/저장(깨진 JSON 자동 백업·복구)
+  pipeline.py              엔진→필터→캘리브레이션→기능/티어 필터→보간→델타게이트→송출 오케스트레이션
+  avatar_studio.py         무료 제작 앱 카탈로그 · 12종 표정 프롬프트 · 이미지 생성(로컬 SD/OpenAI 호환) ·
+                           VRM(.vrm=GLB+JSON) 리깅 점검 · PNGTuber 팩 패키저
+  builtin_pngtuber_stage.py 내장 2D PNGTuber 스테이지(tkinter, 크로마키 배경 3종, 벡터 폴백)
+  local_ws_bridge.py       순수 stdlib RFC 6455 WebSocket 서버 (3D 웹 스테이지용, 기본 127.0.0.1:39540)
+  safe_updater.py          안전 업데이터(허용 목록·보호 경로·SHA-256·백업/롤백·dry-run)
+  diagnostic_log.py        비밀값 마스킹 진단 로그(sk-…, Bearer …, api_key=, token=, 이메일 등 → [REDACTED])
+  self_heal.py             수동 복구 점검·복구(버튼을 눌렀을 때만 실행)
+docs/                      소개·다운로드·가이드 웹앱 (index.html, styles.css, app.js)
+  vrm-stage.html/.js       3D VRM 웹 스테이지 (Three.js + @pixiv/three-vrm, ws://127.0.0.1:39540)
+tests/test_tracker.py      단위·통합 테스트 60개 (stdlib unittest)
+run_tracker.bat / download_models.bat / update_tracker.bat
+
+2. 처리 파이프라인 (pipeline.py)
+--------------------------------------------------------------------------------
+ [입력] 웹캠 프레임 (CaptureService, 재연결 백오프 0.5s→최대 5s)
+   ↓ engine.process(frame, ts_ms)  →  FaceResult(found, blendshapes[ARKit 52], yaw/pitch/roll)
+   ↓ One-Euro 필터 (블렌드: min_cutoff/beta, 머리: beta×2)   ※ 활성 채널만 필터링(저사양 절약)
+   ↓ Calibrator: 머리 오프셋 차감 → 민감도 → 데드존 → ±60° 클램프
+                  표정: (값 − 중립 기준) → 민감도 → 데드존 재스케일 → 0~1 클램프
+   ↓ 기능 토글 ∩ 표정 티어(12/24/52/68) 필터
+   ↓ FrameInterpolator.push_sample(t, ...)   (실제 프레임이 들어올 때만)
+   ↓ 【출력 틱 30/60Hz】 FrameInterpolator.sample(now) → 외삽+스무딩, 500ms 미감지 → 중립 감쇠
+   ↓ EmotionEngine.update(blends, now, found) → 9감정(안정화)
+   ↓ OpenXR 68 매핑(티어 68일 때)
+   ↓ 송출: VMC(39539) / VRChat OSC(9000) / JSON UDP(39540) / VTube Studio(WS 8001) / WS 브리지(39540)
+
+3. 3단계 프리셋 (performance.py) — "추천 초기값일 뿐, 강제 잠금 없음"
+--------------------------------------------------------------------------------
+ key       라벨    해상도     입력FPS  표정 티어        미리보기  델타    smoothing(min_cutoff/beta)
+ low       저사양  320×240    15       12 (핵심)        OFF       0.025   2.0 / 0.05
+ standard  일반    480×360    30       24               ON        0.012   1.5 / 0.07
+ high      고사양  640×480    60       68 (52+OpenXR68) ON        0.005   1.0 / 0.10
+ 별칭: potato→low, balanced/medium→standard, ultra→high
+ 프리셋 적용 후에도 개별 항목을 바꾸면 is_custom=True → 배지 "일반 · 사용자 조정",
+ 변경값은 config.json에 그대로 저장·복원. "프리셋 기본값으로 복원" 버튼 제공.
+ 자동 부하 하향(auto_quality_scale)은 기본 OFF. 켠 경우에만 최근 30프레임 평균 처리 시간이
+ 프레임 예산의 85% 초과 시 1단계 하향(쿨다운 3초, low 하한, 자동 상향 없음).
+
+4. 표정 티어 / 기능 분류
+--------------------------------------------------------------------------------
+ LOW_12: eyeBlink L/R, eyeSquint L/R, jawOpen, mouthSmile L/R, mouthFrown L/R,
+         browInnerUp, browDown L/R
+ +12 → STANDARD_24: browOuterUp L/R, eyeWide L/R, eyeLookUp L/R, eyeLookDown L/R,
+         mouthFunnel, mouthPucker, cheekSquint L/R
+ 52: ARKit 52 전체 (MediaPipe blendshape 카테고리 이름, _neutral 제외)
+ 68: ARKit 52 전부 + OpenXR 68(UN OpenXR XR_ANDROID_face_tracking, GNM 소문자 명명) 동시 산출
+     · OpenXR 68 중 ARKit으로 만들 수 없는 10개(cheek_suck L/R, lip_tightener L/R,
+       lip_suck_rb/rt, tongue_left/right/up/down)는 매핑 시 0.0
+ 기능 토글:
+   enable_head_pose, enable_eye_tracking(눈+눈썹 19개), enable_mouth_expression(입·턱 14개),
+   enable_micro_expressions(볼·코·입술 미세 19개), enable_preview, enable_emotion_engine,
+   enable_interpolation, auto_quality_scale
+
+5. 끊김 자동 보간 (frame_interpolator.py)
+--------------------------------------------------------------------------------
+ · 직전 2개 실제 프레임으로 채널별 속도 추정 (블렌드 4.0/s, 머리 240°/s 로 클램프)
+ · 경과 dt_e = min(경과, max_extrapolate_ms=120ms)
+   gain = extrapolation(0.85) × tau(60ms) × (1 − exp(−dt_e/tau))  ← 포화형이라 무한 증폭 없음
+ · 목표 = clamp(마지막 값 + 속도×gain) ; 출력은 smooth_ms(40ms) 지수 스무딩으로 추적
+ · 마지막 실제 얼굴 후 neutral_after_ms(500ms) 초과 → neutral_blend_ms(350ms) 시상수로
+   중립(블렌드 0, 머리 0°) 감쇠 복귀, face_found=False
+ · NaN/Inf/역행 시간 방어, 출력은 항상 [0,1]·±60° 클램프, 자동 보간 OFF면 마지막 값 유지 후 중립 스냅
+
+6. 9감정 엔진 (emotion_engine.py)
+--------------------------------------------------------------------------------
+ 감정 ID: 0 neutral, 1 happy, 2 sad, 3 angry, 4 surprised, 5 shy, 6 sleepy,
+          7 wink_left, 8 wink_right
+ 점수 예(0~1): happy = 0.80·smile + 0.25·cheek + 0.15·dimple − 0.70·frown − 0.45·browDown − 0.30·pucker …
+ 전환 규칙: 진입 threshold+hysteresis(0.45+0.08), 후보가 min_hold_ms(140ms) 연속 1위여야 전환,
+           neutral 복귀는 0.45−0.08 미만이면 즉시 → 짧은 깜빡임이 wink/sleepy로 오탐되지 않음
+ 출력: VMC /VMC/Ext/Blend/Val 이름 → Neutral, Joy, Sorrow, Angry, Fun, Surprised, Blink_L, Blink_R
+       VRChat `/avatar/parameters/EmotionId` (OSC int 0~8, 변경/하트비트 시만 송신)
+       PNGTuber 스프라이트 키: idle_open, blink_closed, talk_open, blink_talk,
+         happy, sad, angry, surprised, shy, sleepy, wink_left, wink_right
+ JSON UDP / WS 브리지 payload: emotion, emotion_id, emotion_score, sprite_key
+
+7. 프로토콜 상세
+--------------------------------------------------------------------------------
+[VMC Protocol] UDP 39539 (호스트 설정 가능) — 매 틱 전송 순서
+  /VMC/Ext/OK          ,i 1|0            (얼굴 감지 여부)
+  /VMC/Ext/T           ,f time
+  /VMC/Ext/Blend/Val   ,s name ,f value   ← DeltaGate 통과분만 (+ 감정 VRM 프리셋 이름 8종)
+  /VMC/Ext/Blend/Apply
+  /VMC/Ext/Root/Pos    ,s "Root" ,fff 0 0 0 ,ffff 0 0 0 1
+  /VMC/Ext/Bone/Pos    ,s "Head" ,fff head_pos ,ffff qx qy qz qw
+  쿼터니언: qy(yaw)·qx(pitch)·qz(roll), (x,y,z,w) 순서. 머리 위치는 (0,0,0) 고정(회전만 추적).
+
+[DeltaGate] 델타 패킷 생략
+  |v − 마지막전송값| ≥ delta_threshold 일 때만 전송. heartbeat_s(1.0s)마다 강제 재전송(누락 동기화).
+  절감률(%) = 생략된 값 수 / 전체 값 수 × 100. 첫 프레임·새 채널·하트비트·임계값 0은 항상 전송.
+
+[VRChat OSC] UDP 9000, 주소 `/avatar/parameters/<이름>`, float
+  HeadYaw / HeadPitch / HeadRoll : 각도/head_range_deg(60°) → −1~1 클램프
+  블렌드셰이프: ARKit 이름의 첫 글자 대문자 (EyeBlinkLeft, JawOpen, MouthSmileLeft …) 0~1
+  FaceTracking : 1.0 / 0.0
+  EmotionId    : OSC int(,i) 0~8 (변경 시·heartbeat 시만)
+  ※ VRChat 아바타 파라미터는 대소문자를 구분합니다. 아바타의 Expression Parameter 이름을 위와
+    똑같이 만들거나, 고급 사용자는 osc_vmc_sender.vrchat_param_name()의 규칙을 참고해 맞추세요.
+
+[JSON UDP] 39540 (선택) — 1틱 1패킷, UTF-8 JSON
+  {"t":…,"found":true,"head":{"yaw":…,"pitch":…,"roll":…,"quat":[x,y,z,w]},
+   "blendshapes":{…},"emotion":"happy","emotion_id":1,"emotion_score":0.88,"sprite_key":"happy",
+   "openxr":{…} | 생략}
+
+[Local WS Bridge → docs/vrm-stage.html] ws://127.0.0.1:39540 (TCP, RFC 6455, stdlib)
+  연결 시 hello JSON: {"type":"hello","app":"vtube-face-tracker-pc","version":"1.0.0",
+                       "protocol":1,"quality":"standard|high","blendshape_set":"arkit|openxr"}
+  이후 최신 프레임 1개를 최대 60Hz로 전송(latest-wins, 클라이언트가 느리면 오래된 프레임은 버림)
+
+[VTube Studio Public API] ws://127.0.0.1:8001 (선택, websockets 필요)
+  1) AuthenticationTokenRequest → 사용자가 VTube Studio 팝업에서 승인 → 토큰을 config에 저장
+  2) AuthenticationRequest → 3) InputParameterListRequest 로 파라미터 범위(min/max) 수집
+  4) InjectParameterDataRequest {faceFound, mode:"set", parameterValues:[{id,value}]}
+     매핑: FaceAngleX/Y/Z←머리 각도, EyeOpen Left/Right←1−blink, EyeLeftX/RightX←lookOut−lookIn,
+           EyeLeftY/RightY←lookUp−lookDown, BrowLeftY/RightY, MouthOpen←jawOpen,
+           MouthSmile, MouthX, CheekPuff. 모델에 없는 파라미터는 자동으로 건너뜀.
+
+8. config.json 주요 키 (기본값)
+--------------------------------------------------------------------------------
+ preset "standard" | engine "mediapipe" | camera_index 0 | mirror_preview true
+ width 480 height 360 fps 30 blendshape_tier 24 enable_preview true delta_threshold 0.012
+ smoothing_min_cutoff 1.5 smoothing_beta 0.07
+ enable_head_pose / enable_eye_tracking / enable_mouth_expression / enable_micro_expressions true
+ enable_emotion_engine true enable_interpolation true output_hz 60 auto_quality_scale false
+ expression_sensitivity 1.0 deadzone 0.03 head_sensitivity 1.0 head_deadzone_deg 0.0
+ max_extrapolate_ms 120 neutral_after_ms 500 neutral_blend_ms 350 interp_smoothing_ms 40
+ vmc_enabled true vmc_host "127.0.0.1" vmc_port 39539 vmc_blendshape_set "arkit" heartbeat_s 1.0
+ vrchat_enabled false vrchat_host "127.0.0.1" vrchat_port 9000 vrchat_prefix "/avatar/parameters/"
+ vrchat_send_face_tracking true vrchat_head_range_deg 60
+ json_udp_enabled false json_udp_host "127.0.0.1" json_udp_port 39540
+ vts_enabled false vts_url "ws://127.0.0.1:8001" vts_plugin_name "VTube Face Tracker PC"
+ vts_plugin_developer "vtube-face-tracker-pc" vts_token ""
+ mediapipe_model_path "models/face_landmarker.task"
+ gnm_model_path "models/gnm/v4_0/tflite/glr_head_small/model.tflite"
+ gnm_metadata_path "models/gnm/v4_0/tflite/glr_head_small/metadata.json"
+ head_sign_yaw / head_sign_pitch / head_sign_roll 1.0  (고개가 반대로 움직이면 −1.0)
+ enable_emotion_engine true
+ avatar_studio {chosen_app, custom_app_path, ai_mode, local_sd_url, openai_base_url,
+                openai_api_key, openai_model, character_description, image_scope}
+ stage3d_quality "standard|high" gpu_delegate "cpu|cuda|directml" gnm_model_variant "edge_xxs|vit_large"
+ ws_bridge_enabled true ws_bridge_host "127.0.0.1" ws_bridge_port 39540
+ stage_bounce true stage_background "chroma_green|chroma_blue|dark"
+ calibration {head_offsets, blend_neutral, blend_sensitivity, per_blend_sensitivity, ...}
+ 깨진 JSON은 config.json.broken-YYYYmmdd-HHMMSS 로 백업 후 기본값으로 자동 복구합니다.
+
+9. 아바타 스튜디오 (avatar_studio.py)
+--------------------------------------------------------------------------------
+ 카탈로그: vroid_studio(3D 추천) · veadotube_mini(2D PNGTuber 추천) · vseeface(VMC 수신) ·
+           live2d_cubism(수동 리깅) · custom(사용자 .exe 경로 직접 저장)
+ 프롬프트 12종: 기본 4종(idle_open, blink_closed, talk_open, blink_talk)
+              + 세부 감정 8종(happy, sad, angry, surprised, shy, sleepy, wink_left, wink_right)
+ 이미지 생성 모드(기본 prompt_only · 사용자가 버튼을 누를 때만 호출):
+   prompt_only        : 프롬프트 파일만 (output/avatar_studio/prompts.txt, prompts.json)
+   local_sd           : POST {local_sd_url}/sdapi/v1/txt2img {prompt, negative_prompt, width, height, steps}
+   openai_compatible  : POST {openai_base_url}/images/generations {model, prompt, size, n, response_format=b64_json}
+                        Authorization: Bearer <openai_api_key>
+ 실패 시: 실패 항목과 오류를 그대로 표시하고 프롬프트 파일로 폴백(네트워크·키가 없어도 안전).
+ VRM 점검(inspect_vrm_file): GLB 헤더(매직 glTF/버전 2/길이) + JSON 청크 파싱 →
+   VRM 0.x(extensions.VRM: blendShapeMaster.blendShapeGroups) 또는 VRM 1.0(extensions.VRMC_vrm:
+   expressions.preset/custom) 판별, 표정 목록, 모프타깃 이름, ARKit 52·핵심 12 커버리지,
+   세부 감정 프리셋(joy/happy, sorrow/sad, angry, fun/relaxed, surprised) 유무.
+   손상 ZIP/잘린 파일/비VRM glTF는 예외 없이 {"ok": false, "error": …}로 거부.
+ PNGTuber 팩(package_pngtuber_pack): 기본 4종 +(선택)8종 PNG → output/pngtuber/ + manifest.json
+   (sprites 목록, emotion_sprites 매핑, veadotube mini 안내). PNG 시그니처 검증·기본 4종 누락 거부.
+
+10. 내장 스테이지
+--------------------------------------------------------------------------------
+ [2D PNGTuber 스테이지] builtin_pngtuber_stage.py — tkinter Toplevel
+   이미지 폴더: output/pngtuber/ (없으면 Canvas 벡터 캐릭터)
+   배경: chroma_green #00FF00 / chroma_blue #0000FF / dark #111827
+   바운스: 말하기(jawOpen≥0.25) 3Hz·10px, 감정 1.4Hz·6px. H 키로 조작 바 숨김.
+ [3D VRM 웹 스테이지] docs/vrm-stage.html + vrm-stage.js
+   Three.js(CDN, MIT) + @pixiv/three-vrm(CDN, MIT)을 브라우저에서 로드.
+   ws://127.0.0.1:39540 자동 연결, .vrm 드래그앤드롭, 고품질 모드(?quality=high 또는 hello.quality):
+   그림자·안티앨리어싱·2× 픽셀비율. 배경: 체크/크로마/투명/다크. CDN 미연결 시 안내 표시.
+
+11. 안전 업데이터 / 진단 로그 / 수동 복구
+--------------------------------------------------------------------------------
+ safe_updater.py:  update_tracker(dest, dry_run) → GitHub releases/latest (khk229241-art/vtube-face-tracker-pc)
+   · 허용 확장자 .py .bat .txt .md .html .css .js .svg + LICENSE 만 교체
+   · 보호: config.json*, avatars/, logs/, models/, output/, backups/, *.vrm, *.png, *.jpg, *.json, *.db, 경로 탈출(..)
+   · ZIP SHA-256 확인(Release asset digest) → 백업(backups/update-시각/) → 원자적 교체 → 실패 시 롤백
+   · dry_run=True면 아무 파일도 바꾸지 않음
+ diagnostic_log.py: mask_secrets() — sk-…, Bearer …, api_key=…, authenticationToken, token=…, password=…,
+   email → [REDACTED]/[REDACTED_EMAIL]. mask_settings_dict()는 키 이름에 token/secret/password/api_key 포함 시 값 전체 가림.
+   write_diagnostic_log() → logs/diagnostic-YYYYmmdd-HHMMSS.log
+ self_heal.py: run_checks()는 읽기 전용(아무것도 만들지 않음). apply_fixes()는 사용자가 버튼/CLI를
+   눌렀을 때만 실행: 깨진 config.json 백업·복구, logs/ avatars/ output/ 생성, 포트 39539/9000/39540
+   충돌 확인 + 대체 포트 제안, MediaPipe 모델 파일·필수 패키지 확인.
+
+12. CLI 요약 (app.py)
+--------------------------------------------------------------------------------
+ python app.py [--config PATH] [--preset low|standard|high] [--engine mediapipe|gnm|mock] [--mock]
+ python app.py --headless [--seconds N]      콘솔에서 실행 (Ctrl+C 종료)
+ python app.py --self-test [--mock] [--json] 3개 프리셋 모의 60프레임 비교 리포트
+ python app.py --list-cameras
+ python app.py --diagnose                     진단 로그 생성
+ python app.py --self-heal                    수동 복구 점검+복구
+ python app.py --update-check | --update-apply
+ python tests/test_tracker.py                 60개 테스트
+
+13. 자체 테스트에서 측정한 값의 의미 (정직한 해석)
+--------------------------------------------------------------------------------
+ · --self-test --mock 의 ms/frame 은 모의(Mock) 엔진 기준의 실제 벽시계 측정값입니다.
+   MediaPipe 얼굴 추론 비용(웹캠 환경에서 보통 수~수십 ms)은 포함되지 않습니다.
+ · 값전송/전체·절감% 는 VMC + VRChat DeltaGate 집계, 패킷/초는 시뮬레이션 시간 기준입니다.
+ · 저사양은 60프레임을 4초(15fps)에 처리하고 고사양은 1초(60fps)에 처리하므로,
+   총 패킷 수는 저사양이 더 많을 수 있습니다(더 오래 켜져 있으므로). 초당 패킷/값으로 비교하세요.
+
+14. 라이선스
+--------------------------------------------------------------------------------
+ 본 프로젝트: MIT (Copyright (c) 2026 khk229241-art) — LICENSE 파일
+ google/GNM (Apache 2.0) · MediaPipe (Apache 2.0) 참고/선택 연동 — THIRD_PARTY_LICENSES.txt
+================================================================================

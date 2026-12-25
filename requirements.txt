@@ -1,0 +1,10 @@
+# vtube-face-tracker-pc 1.0.0 -- minimal required packages
+# (run_tracker.bat installs these automatically into .venv)
+opencv-python>=4.8
+mediapipe>=0.10.14
+numpy>=1.26
+
+# ---- optional (uncomment / pip install manually if you need them) ----
+# websockets>=12        # VTube Studio WebSocket API (ws://127.0.0.1:8001)
+# ai-edge-litert>=1.0   # google/GNM GLR edge_xxs .tflite runtime (optional adapter)
+# tflite-runtime>=2.14  # alternative LiteRT runtime for GNM

@@ -1,0 +1,42 @@
+vtube-face-tracker-pc 1.0.0 -- THIRD PARTY NOTICES
+==================================================
+
+This project (MIT License, Copyright (c) 2026 khk229241-art) uses or
+optionally interoperates with the following third-party software and models.
+Nothing from those projects is bundled in this ZIP except where noted; they
+are installed separately by the user or by pip (requirements.txt).
+
+1) google/GNM  (Apache License 2.0)
+   - Reference material / optional model: GLR edge_xxs (LiteRT/TFLite) and
+     the OpenXR 68 blendshape naming (XR_ANDROID_face_tracking).
+   - Source: https://github.com/google/GNM
+   - Docs:   https://google.github.io/GNM/
+   - Weights (download by user, NOT included): https://huggingface.co/google/glr-v4
+   - License text: https://www.apache.org/licenses/LICENSE-2.0
+
+2) MediaPipe  (Apache License 2.0, Google LLC)
+   - Default face tracking engine (Face Landmarker task / ARKit 52 blendshapes).
+   - The model file `models/face_landmarker.task` is downloaded by the user
+     from Google Storage via download_models.bat (NOT included in this ZIP):
+     https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+   - License text: https://www.apache.org/licenses/LICENSE-2.0
+
+3) Python packages installed via requirements.txt (not bundled):
+   - opencv-python  (Apache 2.0 / MIT components)  https://github.com/opencv/opencv-python
+   - numpy          (BSD-3-Clause)                   https://numpy.org/
+   - websockets     (BSD-3-Clause, optional)         https://github.com/python-websockets/websockets
+   - ai-edge-litert / tflite-runtime (Apache 2.0, optional)  https://ai.google.dev/edge/litert
+
+4) VMC Protocol (Virtual Motion Capture Protocol, specification)
+   - https://protocol.vmc.info/  -- protocol description only, no code bundled.
+
+5) VTube Studio Public API (specification)
+   - https://github.com/DenchiSoft/VTubeStudio -- protocol description only.
+
+6) docs/vrm-stage.html & docs/vrm-stage.js
+   - Optional 3D VRM web stage loads Three.js and @pixiv/three-vrm from a CDN
+     at runtime (NOT bundled). Their licenses apply in the browser:
+     Three.js (MIT) https://github.com/mrdoob/three.js
+     @pixiv/three-vrm (MIT) https://github.com/pixiv/three-vrm
+
+All product names, logos, and brands are property of their respective owners.

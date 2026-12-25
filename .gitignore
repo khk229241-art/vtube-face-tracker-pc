@@ -1,0 +1,13 @@
+# local runtime data (never overwrite user data on update)
+.venv/
+__pycache__/
+*.pyc
+config.json
+config.json.broken-*
+config.json.tmp
+logs/
+avatars/
+output/
+models/
+backups/
+*.log
