@@ -1,9 +1,11 @@
 ================================================================================
- VTuber Face Tracker PC  v1.0.0  —  초보자용 빠른 시작 설명서 (README_KO.txt)
+ VTuber Face Tracker PC  v1.0.0  —  VRoid · Blender · Unity 3D VRM 실시간 트래커
+ 초보자용 빠른 시작 설명서 (README_KO.txt)
 ================================================================================
 
-웹캠으로 내 표정(눈 깜빡임·입 모양·고개 회전·9가지 감정)을 읽어서
-버츄얼 아바타를 움직여 주는 무료 Windows PC 프로그램입니다.
+VRoid Studio · Blender · Unity 에서 만든 3D VRM(.vrm) 아바타를,
+웹캠으로 읽은 내 표정(눈 깜빡임·입 모양·고개 회전·9가지 감정)으로 실시간으로 움직여 주는
+무료 Windows PC 프로그램입니다.
 · 라이선스: MIT (무료, 소스 공개)
 · 기본 엔진: Google MediaPipe Face Landmarker (CPU, 경량)
 · 선택 확장: google/GNM GLR Edge XXS (LiteRT 랜드마크 어댑터, 기본 꺼짐)
@@ -14,7 +16,7 @@
 [1단계] 압축 풀기
   - ZIP 파일을 마우스 오른쪽 클릭 → "압축 풀기"로 폴더를 만드세요.
     (ZIP 안에서 바로 실행하지 말고, 반드시 압축을 풀어서 실행하세요.)
-    ※ 배포 ZIP: 45개 파일 · 약 223 KB (소스 전체 + docs\avatar-studio\ 7개 파일)
+    ※ 배포 ZIP: 45개 파일 · 약 230 KB (소스 전체 + docs\avatar-studio\ 7개 파일)
 
 [2단계] download_models.bat 더블클릭  (약 4MB 다운로드)
   - 공식 Google 모델(face_landmarker.task)을 models\ 폴더에 받습니다.
@@ -74,7 +76,30 @@
       · 3D VRM 웹 스테이지: docs\vrm-stage.html 을 Chrome/Edge에서 여세요.
         "송출 시작" 중이면 ws://127.0.0.1:39540 으로 자동 연결되고,
         .vrm 파일을 드래그앤드롭하면 3D 아바타가 실시간으로 움직입니다.
+        · 화면을 마우스/터치로 드래그하면 360° 회전, 휠/핀치로 확대·축소, "정면 리셋" 버튼으로 처음 시점.
+        · "360° 표정/고개 테스트" 버튼: .vrm 을 올린 뒤 누르면 트래커에 연결되지 않았어도
+          고개 상하·좌우·대각선과 9감정 표정을 차례로 보여 줍니다(다시 누르면 중지).
+        · 아바타를 불러오면 VRM 0.x / VRM 1.0 로드 버전 배지가 표시됩니다.
         (Three.js는 인터넷 CDN에서 불러옵니다. 오프라인에서는 안내 문구가 보입니다.)
+
+--------------------------------------------------------------------------------
+3-1. 3D 제작 툴별 연결 가이드 (VRoid Studio · Blender · Unity)
+--------------------------------------------------------------------------------
+  ■ VRoid Studio  (가장 추천 · 무료 · 난이도 낮음)
+      슬라이더로 캐릭터를 만들고 → VRM 0.x(VSeeFace 등 기존 VMC 앱용)와
+      VRM 1.0(웹 스테이지·최신 앱용)을 둘 다 내보냅니다. .vroid 원본 파일은 따로 보관하세요.
+      → VSeeFace(VMC 39539) 또는 내장 3D VRM 웹 스테이지(ws 39540)에 연결.
+  ■ Blender + VRM Add-on  (무료 · 중급)
+      Humanoid 본 매핑 → Shape Key 표정 → SpringBone 물리 → MToon 재질 → VRM 내보내기
+      → VMC 39539(VSeeFace·Warudo 실행) 또는 웹 스테이지에 드래그앤드롭.
+  ■ Unity + UniVRM / EVMC4U  (무료 개인용 · 고급)
+      UniVRM으로 .vrm 임포트 → EVMC4U로 127.0.0.1:39539 VMC 프로토콜을 직접 수신
+      → Unity 방송·게임 엔진에서 바로 연동.
+  ■ 프로토콜 요약
+      · VMC Protocol      UDP 39539          VSeeFace·Warudo·VNyan·Unity(EVMC4U)·Blender
+      · 내장 웹 스테이지  ws://127.0.0.1:39540  docs\vrm-stage.html
+      · VRChat OSC        UDP 9000           VRChat
+      · VTube Studio API  ws://127.0.0.1:8001  VTube Studio (Live2D)
 
 --------------------------------------------------------------------------------
 4. 끊김 자동 보간 & 9감정 자동 판별

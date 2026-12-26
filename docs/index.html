@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F5F5F7">
-  <title>VTuber Face Tracker PC — 무료 경량 얼굴 트래커 (v1.0.0)</title>
-  <meta name="description" content="웹캠으로 표정을 읽어 버츄얼 아바타를 움직이는 무료 Windows PC 얼굴 트래커. 저사양/일반/고사양 3단계 + 자유 커스텀, 끊김 자동 보간, VMC·VRChat·VTube Studio·내장 2D/3D 스테이지.">
+  <title>VTuber Face Tracker PC — VRoid · Blender · Unity 3D VRM 실시간 얼굴 트래커 (v1.0.0)</title>
+  <meta name="description" content="VRoid Studio · Blender · Unity에서 만든 3D VRM(.vrm) 아바타를 웹캠 표정으로 움직이는 무료 Windows PC 얼굴 트래커. VMC 39539 · 웹 스테이지 WS 39540 · VRChat OSC 9000 · VTube Studio 8001, 3단계 프리셋 + 자유 커스텀, 끊김 자동 보간, 9감정, 360° 회전 내장 3D VRM 웹 스테이지.">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -19,7 +19,7 @@
         <span class="chip chip-ver">v1.0.0</span>
       </div>
       <nav class="topnav" aria-label="바로가기">
-        <a class="navlink" href="vrm-stage.html">3D 스테이지</a>
+        <a class="navlink" href="vrm-stage.html">3D VRM 스테이지</a>
         <a class="navlink" href="#download">다운로드</a>
         <a class="navlink" href="https://github.com/khk229241-art/vtube-face-tracker-pc" rel="noopener">GitHub</a>
       </nav>
@@ -30,7 +30,7 @@
     <!-- 요약 스트립 -->
     <section class="summary-strip" aria-label="요약">
       <ul>
-        <li><strong>v1.0.0</strong></li>
+        <li><strong>VRoid · Blender · Unity 3D VRM 트래킹</strong></li>
         <li>3단계 프리셋 + <strong>자유 커스텀</strong></li>
         <li>끊김 <strong>자동 보간</strong></li>
         <li>9감정 자동 판별</li>
@@ -41,16 +41,16 @@
 
     <!-- 첫 화면: 한 줄 설명 + 주 버튼 1개 + 3단계 버튼 -->
     <section class="hero" id="download">
-      <p class="eyebrow">무료 · 설치 파일 없이 .bat 한 번</p>
-      <h1>웹캠만 있으면 바로, 내 표정으로 버튜버를 움직여요</h1>
-      <p class="lead">눈 깜빡임 · 입 모양 · 고개 회전 · 9가지 감정을 읽어서 VSeeFace·Warudo·VRChat·VTube Studio로 보내요.<br>오래된 노트북도 가볍게 돌아가요.</p>
+      <p class="eyebrow">무료 · 설치 파일 없이 .bat 한 번 · 3D VRM</p>
+      <h1>VRoid · Blender · Unity로 만든 3D VRM 아바타를, 내 표정으로 움직여요</h1>
+      <p class="lead"><strong>VRoid · Blender · Unity 3D VRM 트래킹</strong> — VRoid Studio·Blender·Unity에서 만든 <code>.vrm</code> 아바타의 눈 깜빡임 · 입 모양 · 고개 회전 · 9가지 감정을 읽어 VMC(39539)·웹 스테이지(39540)·VRChat OSC·VTube Studio로 보내요.<br>오래된 노트북도 가볍게 돌아가요.</p>
 
       <div class="cta-row">
         <a class="btn btn-primary" id="download-btn" href="https://github.com/khk229241-art/vtube-face-tracker-pc/releases/latest/download/vtube-face-tracker-pc.zip" rel="noopener">
           ⬇ vtube-face-tracker-pc.zip 다운로드 <span class="btn-sub">(v1.0.0 · Windows용)</span>
         </a>
       </div>
-      <p class="cta-meta" id="zip-meta">약 223 KB (소스 전체 · 45개 파일) · Windows 10/11 · Python 3.10 이상 필요 · 무료(MIT)</p>
+      <p class="cta-meta" id="zip-meta">약 230 KB (소스 전체 · 45개 파일) · Windows 10/11 · Python 3.10 이상 필요 · 무료(MIT)</p>
 
       <div class="sha-row">
         <span class="sha-label">SHA-256</span>
@@ -60,8 +60,8 @@
       <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
 
       <div class="hero-links">
-        <a class="btn btn-light" href="avatar-studio/">아바타 제작 스튜디오 열기</a>
-        <a class="btn btn-light" href="vrm-stage.html">3D VRM 스테이지 열기</a>
+        <a class="btn btn-light" href="vrm-stage.html">3D VRM 웹 스테이지 열기</a>
+        <a class="btn btn-light" href="avatar-studio/">VRM 점검·이미지 스튜디오</a>
         <a class="btn btn-light" href="https://github.com/khk229241-art/vtube-face-tracker-pc/releases/latest" rel="noopener">Release 페이지</a>
       </div>
     </section>
@@ -103,6 +103,105 @@
           <label class="range-wrap">입력 FPS: <input type="range" id="c-fps" min="10" max="60" step="1" value="30" aria-label="입력 FPS"> <output id="c-fps-out">30</output></label>
         </div>
       </div>
+    </section>
+
+    <!-- 3D 제작 툴별 연결 가이드 (전부 기본 접힘 아코디언) -->
+    <section class="steps guide-3d" id="guide-3d" aria-labelledby="guide3d-title">
+      <div class="steps-head">
+        <h2 id="guide3d-title">3D 제작 툴별 연결 가이드</h2>
+      </div>
+      <p class="muted guide-lead"><strong>VRoid Studio · Blender · Unity</strong>에서 만든 3D 아바타(<code>.vrm</code>)를 이 트래커에 연결하는 방법이에요. 항목을 눌러 펼쳐 보세요.</p>
+
+      <article class="acc">
+        <h3>
+          <button class="acc-btn" type="button" aria-expanded="false" aria-controls="g1" id="gb1">
+            <span class="acc-num" aria-hidden="true">①</span>
+            <span class="acc-text">VRoid Studio <small>가장 추천 · 무료 · 난이도 낮음</small></span>
+            <span class="acc-chev" aria-hidden="true">▾</span>
+          </button>
+        </h3>
+        <div class="acc-panel" id="g1" role="region" aria-labelledby="gb1" hidden>
+          <div class="acc-inner">
+            <ol class="nice-list">
+              <li><strong>제작</strong> — <a href="https://vroid.com/en/studio" rel="noopener">VRoid Studio</a>(무료)를 실행하고 얼굴·머리·의상 슬라이더로 캐릭터를 만들어요. 표정·리깅이 기본 내장이라 따로 작업할 필요가 없어요.</li>
+              <li><strong>내보내기 (둘 다 권장)</strong> — <code>VRM 0.x</code>(VSeeFace·Warudo·VRChat 등 기존 VMC 앱용)와 <code>VRM 1.0</code>(웹 스테이지·최신 앱용)을 각각 <code>.vrm</code>으로 내보내요.</li>
+              <li><strong>원본 보관</strong> — 나중에 고치기 쉽도록 <code>.vroid</code> 원본 프로젝트 파일은 따로 보관하세요.</li>
+              <li><strong>연결</strong> — 이 앱에서 <strong>▶ 송출 시작</strong>을 누른 뒤 <strong>VSeeFace</strong>(VMC 39539 수신)에서 <code>.vrm</code>을 열면 바로 따라 움직여요. 브라우저만 쓸 때는 <a href="vrm-stage.html">3D VRM 웹 스테이지</a>에 <code>.vrm</code>을 끌어다 놓으세요.</li>
+            </ol>
+            <p class="muted">VRM 0.x도 웹 스테이지에서 열려요(로드 버전 배지에 <code>VRM 0.x</code> / <code>VRM 1.0</code> 표시). 최신 규격은 VRM 1.0이라 웹·최신 앱에서 권장돼요.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="acc">
+        <h3>
+          <button class="acc-btn" type="button" aria-expanded="false" aria-controls="g2" id="gb2">
+            <span class="acc-num" aria-hidden="true">②</span>
+            <span class="acc-text">Blender + VRM Add-on <small>무료 · 중급</small></span>
+            <span class="acc-chev" aria-hidden="true">▾</span>
+          </button>
+        </h3>
+        <div class="acc-panel" id="g2" role="region" aria-labelledby="gb2" hidden>
+          <div class="acc-inner">
+            <ol class="nice-list">
+              <li><strong>준비</strong> — <a href="https://www.blender.org/download/" rel="noopener">Blender</a>(무료)를 설치하고 GitHub의 <a href="https://github.com/saturday06/VRM-Addon-for-Blender/releases" rel="noopener">VRM Add-on for Blender</a>를 Blender 버전에 맞게 설치해요.</li>
+              <li><strong>Humanoid 본 매핑</strong> — hips·spine·chest·neck·head·팔·다리 등 필수 뼈를 VRM Humanoid에 매핑해요.</li>
+              <li><strong>Shape Key 표정</strong> — Shape Key로 <code>happy</code>·<code>angry</code>·<code>sad</code>·<code>relaxed</code>·<code>surprised</code>·<code>blink</code>(또는 <code>blinkLeft</code>/<code>blinkRight</code>) 표정을 만들고 VRM 표정 프리셋에 등록해요. ARKit 이름의 커스텀 표정(<code>eyeBlinkLeft</code>·<code>jawOpen</code> 등)을 함께 넣으면 웹 스테이지에서 더 세밀하게 반응해요.</li>
+              <li><strong>SpringBone 물리</strong> — 머리카락·리본·치마 등 흔들리는 뼈에 SpringBone을 지정해요.</li>
+              <li><strong>MToon 재질</strong> — 만화풍 MToon 재질로 내보내면 버튜버 느낌이 살아나요.</li>
+              <li><strong>VRM 내보내기 → 연결</strong> — VRM 0.x/1.0 <code>.vrm</code>으로 내보낸 뒤 <strong>VMC 39539</strong>(VSeeFace·Warudo 등에서 열어 구동) 또는 내장 <a href="vrm-stage.html">3D VRM 웹 스테이지</a>(<code>ws://127.0.0.1:39540</code>)에 연결해요.</li>
+            </ol>
+            <p class="muted">Blender 자체에는 VMC 송신 기능이 없어요. 내보낸 <code>.vrm</code>을 VSeeFace·Warudo 같은 실행기에서 여는 방법을 권장해요(Blender에 VMC 수신 애드온을 붙이는 방법도 있어요).</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="acc">
+        <h3>
+          <button class="acc-btn" type="button" aria-expanded="false" aria-controls="g3" id="gb3">
+            <span class="acc-num" aria-hidden="true">③</span>
+            <span class="acc-text">Unity + UniVRM / EVMC4U <small>무료 개인용 · 고급</small></span>
+            <span class="acc-chev" aria-hidden="true">▾</span>
+          </button>
+        </h3>
+        <div class="acc-panel" id="g3" role="region" aria-labelledby="gb3" hidden>
+          <div class="acc-inner">
+            <ol class="nice-list">
+              <li><strong>준비</strong> — Unity Hub + Unity(개인 무료 플랜)를 설치하고 <a href="https://github.com/vrm-c/UniVRM" rel="noopener">UniVRM</a> 패키지로 <code>.vrm</code>을 임포트·내보내기해요.</li>
+              <li><strong>아바타 구성</strong> — Unity 씬에 <code>.vrm</code>을 임포트해 표정·SpringBone·MToon이 그대로 붙은 아바타를 배치해요. 필요하면 다시 VRM으로 내보낼 수도 있어요.</li>
+              <li><strong>VMC 직접 수신</strong> — <a href="https://github.com/gpsnmeajp/EasyVirtualMotionCaptureForUnity" rel="noopener">EVMC4U</a>(Unity용 VMC 수신 컴포넌트 · MIT)를 아바타에 붙이고 <code>127.0.0.1:39539</code>로 수신하면, 이 트래커가 보내는 <strong>VMC Protocol(<code>127.0.0.1:39539</code>)</strong> 패킷을 Unity 방송·게임 엔진에서 바로 받아요.</li>
+              <li><strong>이 앱 설정</strong> — <strong>▶ 송출 시작</strong>만 누르면 돼요(VMC Protocol UDP 39539는 기본 켜짐).</li>
+            </ol>
+            <p class="muted">씬·컴포넌트 세팅을 직접 하는 고급 과정이에요. UniVRM·EVMC4U의 최신 배포 위치와 라이선스는 사용 전에 공식 저장소에서 확인하세요.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="acc">
+        <h3>
+          <button class="acc-btn" type="button" aria-expanded="false" aria-controls="g4" id="gb4">
+            <span class="acc-num" aria-hidden="true">④</span>
+            <span class="acc-text">프로토콜 요약표 <small>VMC 39539 · 웹 WS 39540 · VRChat OSC 9000 · VTube Studio WS 8001</small></span>
+            <span class="acc-chev" aria-hidden="true">▾</span>
+          </button>
+        </h3>
+        <div class="acc-panel" id="g4" role="region" aria-labelledby="gb4" hidden>
+          <div class="acc-inner">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>프로토콜</th><th>주소</th><th>쓰는 곳</th></tr></thead>
+                <tbody>
+                  <tr><td>VMC Protocol</td><td><code>UDP 39539</code></td><td>VSeeFace · Warudo · VNyan · Unity(EVMC4U) · Blender(VMC 수신 애드온)</td></tr>
+                  <tr><td>내장 웹 스테이지</td><td><code>ws://127.0.0.1:39540</code></td><td><a href="vrm-stage.html">docs/vrm-stage.html</a> (트래커 송출 시작 시 자동 수신)</td></tr>
+                  <tr><td>VRChat OSC</td><td><code>UDP 9000</code></td><td>VRChat (자세히 보기 ▾에서 체크해서 켬)</td></tr>
+                  <tr><td>VTube Studio API</td><td><code>ws://127.0.0.1:8001</code></td><td>VTube Studio (Live2D)</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="muted">모두 내 컴퓨터(<code>127.0.0.1</code>) 기준이에요. 출력 포트는 앱의 <strong>자세히 보기 ▾</strong>에서 바꿀 수 있어요.</p>
+          </div>
+        </div>
+      </article>
     </section>
 
     <!-- 단계별 가이드 (기본 접힘) -->
@@ -185,7 +284,7 @@
                   <tr><td>VRChat</td><td>OSC <code>UDP 9000</code></td><td>자세히 보기 ▾ → <em>VRChat OSC</em> 체크. 파라미터: HeadYaw·HeadPitch·HeadRoll·EyeBlinkLeft·JawOpen·EmotionId(0~8)·FaceTracking</td></tr>
                   <tr><td>VTube Studio (Live2D)</td><td>WebSocket <code>ws://127.0.0.1:8001</code></td><td>VTS에서 API 켜기 → <em>VTube Studio API(WS)</em> 체크 → 플러그인 승인 팝업 허용 (선택 패키지 <code>websockets</code>)</td></tr>
                   <tr><td>내장 2D PNGTuber 스테이지</td><td>앱 안에서 바로</td><td>자세히 보기 ▾ → <em>2D PNGTuber 스테이지 열기</em>. 배경: 크로마키 녹색(#00FF00)/파랑/다크</td></tr>
-                  <tr><td>내장 3D VRM 웹 스테이지</td><td><code>ws://127.0.0.1:39540</code></td><td><a href="vrm-stage.html">vrm-stage.html</a> 열기 → <code>.vrm</code> 드래그앤드롭</td></tr>
+                  <tr><td>내장 3D VRM 웹 스테이지</td><td><code>ws://127.0.0.1:39540</code></td><td><a href="vrm-stage.html">vrm-stage.html</a> 열기 → <code>.vrm</code> 드래그앤드롭. 드래그로 360° 회전 · 휠/핀치 줌 · <strong>정면 리셋</strong> · <strong>360° 표정/고개 테스트</strong></td></tr>
                 </tbody>
               </table>
             </div>
@@ -244,7 +343,7 @@
               </table>
             </div>
             <p><strong>아바타 스튜디오 v3(자세히 보기 ▾):</strong> 내장 코드 도형 제작기를 걷어내고 <strong>직접 업로드·크로마키·12감정 패키징·AI 원화·3D VRM 점검</strong>에 집중했어요. 캐릭터 한 줄 설명 → 일관성 표정 프롬프트 <strong>12종</strong>(기본 4종 + 세부 감정 8종: happy·sad·angry·surprised·shy·sleepy·wink_left·wink_right) 자동 생성(무료·오프라인, 프롬프트 v2: high quality anime illustration·cel shaded·glossy eyes·clean lineart·live2d-ready). AI 이미지 생성은 <em>기본 꺼짐</em>이고 버튼을 누를 때만 호출해요(로컬 Stable Diffusion WebUI API 또는 OpenAI 호환 API·본인 키). 실패하면 프롬프트 파일로 안전하게 폴백.</p>
-            <p><a href="avatar-studio/"><strong>아바타 제작 스튜디오 열기 →</strong></a> 직접 그린 PNG·AI 원화 12장을 슬롯에 올리면 크로마키(색상 거리 + 1px 디스필)로 다듬어 512×512 / 고화질 1024×1024 PNGTuber 표정 세트와 tracker 호환 ZIP(manifest.json)으로 묶어요(무료·오프라인). 업로드 이미지 호흡/말하기 바운스 미리보기, <strong>감정 12종 그리드·개별 PNG 저장</strong>, <strong>PNGTube Remix·veadotube mini 가이드</strong>, <strong>VRoid Studio 3분 가이드 + 3D VRM 웹 스테이지 열기</strong>가 들어 있어요.</p>
+            <p><a href="avatar-studio/"><strong>VRM 점검·이미지 스튜디오 열기 →</strong></a> 직접 그린 PNG·AI 원화 12장을 슬롯에 올리면 크로마키(색상 거리 + 1px 디스필)로 다듬어 512×512 / 고화질 1024×1024 PNGTuber 표정 세트와 tracker 호환 ZIP(manifest.json)으로 묶어요(무료·오프라인). 업로드 이미지 호흡/말하기 바운스 미리보기, <strong>감정 12종 그리드·개별 PNG 저장</strong>, <strong>PNGTube Remix·veadotube mini 가이드</strong>, <strong>VRoid Studio 3분 가이드 + 3D VRM 웹 스테이지 열기</strong>가 들어 있어요.</p>
             <p><strong>VRM 리깅·표정 점검:</strong> <code>.vrm</code>의 VRM 0.x/1.0, 표정 목록, ARKit 52·핵심 12 커버리지, 세부 감정 프리셋(joy/happy·sorrow/sad·angry·fun/relaxed·surprised) 누락을 진단해요.</p>
             <p class="note">솔직한 한계: 2D 일러스트 1장을 프로급 Live2D <code>.moc3</code>로 완전 자동 리깅하는 것은 무료 오픈소스 AI만으로 불안정해요. <strong>VRoid Studio(3D)</strong> 또는 <strong>PNGTuber 4/12장(2D)</strong> 경로를 권장해요.</p>
           </div>

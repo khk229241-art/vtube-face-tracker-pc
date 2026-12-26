@@ -1,14 +1,16 @@
 # VTuber Face Tracker PC
 
-**실시간 · 경량 · 안정적인 Windows PC용 얼굴 트래커 (무료, MIT)**  
-웹캠으로 내 표정(눈 깜빡임 · 입 · 고개 회전 · 9감정)을 읽어 버츄얼 아바타를 움직입니다.
+**VRoid · Blender · Unity 3D VRM 실시간 트래커 (무료, MIT)**  
+웹캠으로 내 표정(눈 깜빡임 · 입 · 고개 회전 · 9감정)을 읽어 **VRoid Studio · Blender · Unity**에서 만든 3D `.vrm` 아바타를 실시간으로 움직입니다.
 
+- **3D VRM 트래킹 중심**: VRoid Studio(가장 추천) · Blender + VRM Add-on · Unity + UniVRM/EVMC4U로 만든 `.vrm`을 그대로 구동
 - 저사양 PC도 가볍게: **`저사양 / 일반 / 고사양`** 3단계 프리셋 + **모든 항목 자유 커스텀** (`사용자 조정`)
 - 끊김 없이 부드럽게: **자동 보간(15/30fps → 60Hz, 속도 기반 감쇠 외삽, 500ms 미감지 → 중립 복귀)**
 - **9감정 자동 판별**(히스테리시스 + 최소 유지) → VMC · VRChat · 2D/3D 스테이지 자동 반영
-- **내장 스테이지 2종**: 2D PNGTuber(크로마키) · 3D VRM 웹 스테이지(`docs/vrm-stage.html`)
-- 연결: **VSeeFace / Warudo / VNyan (VMC 39539)** · **VRChat OSC (9000)** · **VTube Studio (WS 8001)** · JSON UDP
-- 선택 확장: **google/GNM `GLR Edge XXS`** LiteRT 어댑터 · **무료 아바타 제작 앱 + AI 이미지/VRM 리깅 점검**
+- **내장 3D VRM 웹 스테이지** (`docs/vrm-stage.html`): `ws://127.0.0.1:39540` 실시간 수신 · **드래그 360° 회전 · 휠/핀치 줌 · 정면 리셋 · 360° 표정/고개 테스트 · VRM 0.x/1.0 로드 배지** · 크로마키 배경
+- **내장 2D PNGTuber 스테이지** (크로마키) · **VRM 점검·이미지 스튜디오**(`docs/avatar-studio/`, 직접 업로드 · 12감정 패키징 · AI 원화 · 3D VRM 점검)
+- 연결: **VSeeFace / Warudo / VNyan (VMC 39539)** · **웹 스테이지 WS 39540** · **VRChat OSC (9000)** · **VTube Studio (WS 8001)** · JSON UDP
+- 선택 확장: **google/GNM `GLR Edge XXS`** LiteRT 어댑터
 
 ---
 
@@ -18,7 +20,7 @@
 2. **`download_models.bat`** 더블클릭 (공식 MediaPipe 모델 약 3.6MB)
 3. **`run_tracker.bat`** 더블클릭 → **`▶ 송출 시작`**
 
-> 배포 ZIP 구성: **45개 파일 · 약 223 KB** (소스 전체 + `docs/avatar-studio/` 7개 파일)
+> 배포 ZIP 구성: **45개 파일 · 약 230 KB** (소스 전체 + `docs/avatar-studio/` 7개 파일)
 > Python 3.10 이상이 먼저 설치되어 있어야 합니다 (설치 시 *Add python.exe to PATH* 체크).  
 > 첫 실행에서 필요한 패키지(opencv-python, mediapipe, numpy)를 `.venv`에 자동 설치합니다.
 
@@ -46,9 +48,9 @@
 | [`README_KO.txt`](README_KO.txt) | 초보자용 빠른 시작 · 연결법 · SmartScreen 안내 · 한계 |
 | [`bat_guide_ko.txt`](bat_guide_ko.txt) | `.bat` 3종 상세 설명 · 오류 대처 · SmartScreen |
 | [`세부 설명.txt`](세부%20설명.txt) | 모듈 · 옵션 · 프로토콜 · config 키 · CLI 상세 |
-| [`docs/index.html`](docs/index.html) | 소개 · 다운로드 · 단계별 가이드 웹앱 (GitHub Pages) |
-| [`docs/avatar-studio/index.html`](docs/avatar-studio/index.html) | 아바타 제작 스튜디오 (오프라인 웹앱 · 12장 PNGTuber 세트 + tracker 호환 ZIP) |
-| [`docs/vrm-stage.html`](docs/vrm-stage.html) | 3D VRM 웹 스테이지 (Three.js + @pixiv/three-vrm) |
+| [`docs/index.html`](docs/index.html) | 소개 · 다운로드 · **3D 제작 툴별 연결 가이드**(VRoid Studio · Blender · Unity 아코디언) · 단계별 가이드 웹앱 (GitHub Pages) |
+| [`docs/avatar-studio/index.html`](docs/avatar-studio/index.html) | VRM 점검·이미지 스튜디오 (오프라인 웹앱 · 12장 PNGTuber 세트 + tracker 호환 ZIP + 3D VRM 점검) |
+| [`docs/vrm-stage.html`](docs/vrm-stage.html) | 3D VRM 웹 스테이지 (Three.js + @pixiv/three-vrm · 360° 회전/정면 리셋/360° 테스트 · VRM 0.x/1.0 배지) |
 
 ---
 
@@ -69,14 +71,15 @@
 - **VSeeFace / Warudo / VNyan** — VMC Protocol `UDP 39539` (기본 켜짐). 상대 프로그램에서 OSC/VMC 수신을 켜세요.
 - **VRChat** — OSC `UDP 9000` (체크해서 켜기). `/avatar/parameters/HeadYaw·HeadPitch·HeadRoll·EyeBlinkLeft·JawOpen·EmotionId·FaceTracking` 등.
 - **VTube Studio (Live2D)** — WebSocket `ws://127.0.0.1:8001` (선택 패키지 `websockets` 필요).
-- **내장 3D 웹 스테이지** — `docs/vrm-stage.html` 을 열면 `ws://127.0.0.1:39540` 으로 자동 연결, `.vrm` 드래그앤드롭.
+- **내장 3D 웹 스테이지** — `docs/vrm-stage.html` 을 열면 `ws://127.0.0.1:39540` 으로 자동 연결, `.vrm` 드래그앤드롭. 드래그로 360° 회전 · 휠/핀치 줌 · `정면 리셋` · `360° 표정/고개 테스트`(트래커 미연결 상태에서 고개 상하·좌우·대각선 + 9감정 확인) · `VRM 0.x`/`VRM 1.0` 로드 배지.
+- **3D 제작 툴별 연결**: **VRoid Studio**(가장 추천 · 무료 · 난이도 낮음 — 슬라이더 커스터마이징 → `VRM 0.x` & `VRM 1.0` 둘 다 내보내기 → VSeeFace/웹 스테이지) · **Blender + VRM Add-on**(무료 · 중급 — Humanoid 본 매핑 · Shape Key 표정 · SpringBone · MToon → VRM 내보내기 → VMC 39539 / 웹 스테이지) · **Unity + UniVRM / EVMC4U**(무료 개인용 · 고급 — `127.0.0.1:39539` VMC 직접 수신). 자세히는 웹앱의 **3D 제작 툴별 연결 가이드** 참고.
 - Live2D `.moc3` 직접 렌더링은 SDK 라이선스 제약으로 내장하지 않습니다(VTube Studio 연동으로 안내).
 
 ---
 
 ## 아바타 스튜디오 · AI 제작 (기본 꺼짐, 버튼을 누를 때만)
 
-- **오프라인 아바타 제작 스튜디오 v3**(`docs/avatar-studio/index.html`) — 내장 코드 도형 제작기를 걷어내고 **직접 업로드·크로마키·12감정 패키징·AI 원화·3D VRM 점검**에 집중(무료·100% 오프라인). 직접 그린 PNG·AI 원화 12장을 슬롯에 올리면 크로마키(색상 거리 + 1px 디스필)·512/1024 정규화 후 **PNGTuber 표정 세트 + `manifest.json`** 과 tracker 호환 ZIP으로 묶음(일부 슬롯만 있어도 안전 ZIP, 0장이면 안내). 업로드 이미지 호흡/말하기 바운스 미리보기(움직임 줄이기 자동 정지), AI 프롬프트 v2, **PNGTube Remix · veadotube mini 가이드**, **VRoid Studio 3분 가이드 + `../vrm-stage.html` 3D 웹 스테이지** 바로가기 포함. 웹: [아바타 제작 스튜디오 열기](https://khk229241-art.github.io/vtube-face-tracker-pc/avatar-studio/).
+- **오프라인 VRM 점검·이미지 스튜디오 v3**(`docs/avatar-studio/index.html`) — 내장 코드 도형 제작기를 걷어내고 **직접 업로드·크로마키·12감정 패키징·AI 원화·3D VRM 점검**에 집중(무료·100% 오프라인). 직접 그린 PNG·AI 원화 12장을 슬롯에 올리면 크로마키(색상 거리 + 1px 디스필)·512/1024 정규화 후 **PNGTuber 표정 세트 + `manifest.json`** 과 tracker 호환 ZIP으로 묶음(일부 슬롯만 있어도 안전 ZIP, 0장이면 안내). 업로드 이미지 호흡/말하기 바운스 미리보기(움직임 줄이기 자동 정지), AI 프롬프트 v2, **PNGTube Remix · veadotube mini 가이드**, **VRoid Studio 3분 가이드 + `../vrm-stage.html` 3D 웹 스테이지** 바로가기 포함. 웹: [아바타 제작 스튜디오 열기](https://khk229241-art.github.io/vtube-face-tracker-pc/avatar-studio/).
 - 무료 제작 앱 카탈로그: **VRoid Studio**(3D `.vrm` 자동 리깅·추천) · **veadotube mini**(2D PNGTuber·추천) ·
   VSeeFace · Live2D Cubism Free · 사용자 지정 `.exe` 경로.
 - 캐릭터 한 줄 설명 → **12종 일관성 표정 프롬프트**(기본 4종 + 세부 감정 8종) 자동 생성(무료·오프라인).
