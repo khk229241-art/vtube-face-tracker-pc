@@ -14,7 +14,7 @@
 [1단계] 압축 풀기
   - ZIP 파일을 마우스 오른쪽 클릭 → "압축 풀기"로 폴더를 만드세요.
     (ZIP 안에서 바로 실행하지 말고, 반드시 압축을 풀어서 실행하세요.)
-    ※ 배포 ZIP: 46개 파일 · 약 242 KB (소스 전체 + docs\avatar-studio\ 8개 파일)
+    ※ 배포 ZIP: 45개 파일 · 약 223 KB (소스 전체 + docs\avatar-studio\ 7개 파일)
 
 [2단계] download_models.bat 더블클릭  (약 4MB 다운로드)
   - 공식 Google 모델(face_landmarker.task)을 models\ 폴더에 받습니다.
@@ -104,13 +104,14 @@
     · VSeeFace       — VMC 39539 수신 실행기                             https://www.vseeface.icu/
     · Live2D Cubism Free — 수동 리깅용 (무료판 제한 있음)
     · 사용자 지정 제작 앱 — .exe 경로를 직접 입력·저장 (앱이 대신 실행하지는 않음)
-    · 오프라인 아바타 제작 스튜디오 v2(웹앱) — docs\avatar-studio\index.html 더블클릭
-      (웹: https://khk229241-art.github.io/vtube-face-tracker-pc/avatar-studio/) → 파츠를 고르고
-      출력 해상도(512×512 / 고화질 1024×1024)를 고르면 12장 PNGTuber 표정 세트와 tracker 호환 ZIP을
-      바로 만들어요 (무료·100% 오프라인). v2: 셀 채색·보석 눈동자·엔젤링 렌더러, 호흡/말하기 바운스
-      미리보기(OS ‘동작 줄이기’ 시 자동 정지), 일러스트/AI 원화 업로드 + 크로마키 색상 거리·1px 디스필,
-      프롬프트 v2, PNGTube Remix·veadotube mini 가이드, VRoid Studio 3분 가이드 + 3D VRM 웹 스테이지
-      (../vrm-stage.html) 열기 버튼을 넣었어요.
+    · 오프라인 아바타 제작 스튜디오 v3(웹앱) — docs\avatar-studio\index.html 더블클릭
+      (웹: https://khk229241-art.github.io/vtube-face-tracker-pc/avatar-studio/) → 직접 업로드·크로마키·
+      12감정 패키징·AI 원화·3D VRM 점검에 집중한 v3(내장 코드 도형 제작기 제거). 직접 그린 PNG·AI 원화
+      12장을 슬롯에 올리면 크로마키(색상 거리 + 1px 디스필)와 출력 해상도(512×512 / 고화질 1024×1024)
+      정규화를 거쳐 tracker 호환 ZIP(manifest.json)으로 묶어요 (무료·100% 오프라인). 일부 슬롯만 있어도
+      안내 후 안전 ZIP, 0장이면 안내. 업로드 이미지 호흡/말하기 바운스 미리보기(OS ‘동작 줄이기’ 시 자동
+      정지), 감정 12종 그리드·개별 PNG 저장, 프롬프트 v2, PNGTube Remix·veadotube mini 가이드,
+      VRoid Studio 3분 가이드 + 3D VRM 웹 스테이지(../vrm-stage.html) 열기 버튼을 넣었어요.
 
   AI 이미지 생성 (기본 꺼짐 · 프롬프트만 모드가 기본 · 버튼을 누를 때만 실행):
     · 캐릭터 한 줄 설명 입력 → "프롬프트 4/12종 생성" →
@@ -213,8 +214,8 @@
   app.py                   GUI + CLI
   tracker_core\            핵심 모듈들 (필터·보간·감정·매퍼·송출·엔진·스테이지·아바타 스튜디오·도구)
   docs\                    소개·다운로드 웹앱 + 3D VRM 웹 스테이지 (vrm-stage.html)
-  docs\avatar-studio\      오프라인 아바타 제작 스튜디오 8개 파일 (index.html · styles.css · app.js ·
-                           avatar-renderer.js · zip-builder.js · vrm-inspector.js · README_KO.txt · LICENSE)
+  docs\avatar-studio\      오프라인 아바타 제작 스튜디오 7개 파일 (index.html · styles.css · app.js ·
+                           zip-builder.js · vrm-inspector.js · README_KO.txt · LICENSE)
   tests\                   단위 테스트
   models\                  download_models.bat 이 만드는 폴더 (배포 ZIP에는 없음)
 ================================================================================

@@ -1,13 +1,15 @@
-/* Avatar Studio — 메인 앱 로직
- * 2D PNGTuber 제작 → 12장 PNG + manifest.json ZIP 내보내기 · 직접 업로드/크로마키 · 선택형 AI · VRM 점검
+/* Avatar Studio v3 — 메인 앱 로직
+ * 직접 업로드(크로마키·1px 디스필·512/1024 정규화) → 12종 슬롯 + manifest.json ZIP 내보내기
+ * · 감정 12종 그리드 · 선택형 AI(프롬프트 v2/로컬 SD/OpenAI 호환) · 3D VRM 점검
+ * 내장 코드 도형 제작기(파츠·색상·렌더러)는 v3에서 완전히 걷어냈습니다.
  * 외부 서버를 쓰지 않으며, AI 생성·3D 미리보기는 사용자가 버튼을 누를 때만 동작한다.
  */
 (function () {
   'use strict';
 
-  var R = window.AvatarRenderer;
   var Z = window.ZipBuilder;
   var V = window.VRMInspector;
+  var APP_VERSION = '3.0.0';
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -23,13 +25,29 @@
     return (n / 1048576).toFixed(2) + ' MB';
   }
 
-  var ALL_12_IDS = R.SPRITE_KEYS_12.slice();
-  var EMOTION_ORDER = R.EMOTIONS_9.slice();
-  var META = R.SPRITE_META;
-  var reducedMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  // ---------------------------------------------------------------- vtube-face-tracker-pc 호환 상수
+  // tracker_core/emotion_engine.py: SPRITE_KEYS_12 / EMOTIONS, avatar_studio.py: EXPRESSION_PROMPTS 와 동일
+  var ALL_12_IDS = [
+    'idle_open', 'blink_closed', 'talk_open', 'blink_talk',
+    'happy', 'sad', 'angry', 'surprised', 'shy', 'sleepy', 'wink_left', 'wink_right'
+  ];
+  var EMOTIONS_9 = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'shy', 'sleepy', 'wink_left', 'wink_right'];
+  var SPRITE_META = {
+    idle_open: { label: '무표정 (눈 뜸)', emotion: 'neutral', role: 'idle' },
+    blink_closed: { label: '깜빡임 (눈 감음)', emotion: 'neutral', role: 'blink' },
+    talk_open: { label: '말하기 (입 열림)', emotion: 'neutral', role: 'talk' },
+    blink_talk: { label: '깜빡이며 말하기', emotion: 'neutral', role: 'blink_talk' },
+    happy: { label: '기쁨', emotion: 'happy', role: 'emotion' },
+    sad: { label: '슬픔', emotion: 'sad', role: 'emotion' },
+    angry: { label: '화남', emotion: 'angry', role: 'emotion' },
+    surprised: { label: '놀람', emotion: 'surprised', role: 'emotion' },
+    shy: { label: '수줍음', emotion: 'shy', role: 'emotion' },
+    sleepy: { label: '졸림', emotion: 'sleepy', role: 'emotion' },
+    wink_left: { label: '왼눈 윙크', emotion: 'wink_left', role: 'emotion' },
+    wink_right: { label: '오른눈 윙크', emotion: 'wink_right', role: 'emotion' }
+  };
 
-  // ---------------------------------------------------------------- vtube-face-tracker-pc 호환 상수 (프롬프트 v2)
-  // tracker_core/avatar_studio.py 의 STYLE_SUFFIX / NEGATIVE_PROMPT / EXPRESSION_PROMPTS 와 동일
+  // ---------------------------------------------------------------- 프롬프트 v2 (tracker_core/avatar_studio.py 와 동일)
   var STYLE_SUFFIX = 'high quality anime illustration, cel shaded, glossy eyes, clean lineart, live2d-ready bust portrait, front-facing, same character, identical hairstyle and outfit, centered, flat plain solid #00FF00 green-screen background, crisp details, vibrant colors, no text';
   var NEGATIVE_PROMPT = 'multiple characters, different outfit, different hairstyle, cropped head, cut-off hair, blurry, lowres, text, watermark, signature, busy background, extra limbs, realistic photo, 3d render, green color spill, muddy eyes';
   var EXPRESSION_PROMPTS = [
@@ -70,27 +88,31 @@
     }).join('\n');
   }
 
-  // avatar_studio.py: build_pngtuber_manifest() 와 키·값이 같은 manifest
-  function buildManifest(st) {
-    var s = R.normalizeState(st);
-    var sprites = ALL_12_IDS.map(function (k) {
-      return { key: k, file: k + '.png', emotion: META[k].emotion, role: META[k].role };
+  // avatar_studio.py: build_pngtuber_manifest(name, description, present_ids) 와 키·값이 같은 manifest
+  // presentIds 가 없으면 12종 전체, 일부만 있으면 그 슬롯만 sprites/emotion_sprites 에 담는다.
+  function buildManifest(presentIds) {
+    var hasFilter = !!(presentIds && presentIds.length);
+    var present = {};
+    (presentIds || []).forEach(function (k) { present[k] = true; });
+    var sprites = ALL_12_IDS.filter(function (k) { return !hasFilter || present[k]; }).map(function (k) {
+      return { key: k, file: k + '.png', emotion: SPRITE_META[k].emotion, role: SPRITE_META[k].role };
     });
     var emotionSprites = {
       neutral: { open: 'idle_open', blink: 'blink_closed', talk: 'talk_open', blink_talk: 'blink_talk' }
     };
     ALL_12_IDS.slice(4).forEach(function (k) {
-      emotionSprites[META[k].emotion] = { open: k, blink: k };
+      if (hasFilter && !present[k]) return;
+      emotionSprites[SPRITE_META[k].emotion] = { open: k, blink: k };
     });
     return {
       version: 1,
-      name: s.name,
-      description: s.description,
+      name: String(state.name || '').trim() || 'My PNGTuber',
+      description: String(state.description || ''),
       generated_by: 'vtube-face-tracker-pc avatar_studio',
       sprite_count: sprites.length,
       sprites: sprites,
       emotion_sprites: emotionSprites,
-      emotion_order: EMOTION_ORDER.slice(),
+      emotion_order: EMOTIONS_9.slice(),
       veadotube_mini_hint: {
         idle: 'idle_open.png',
         talking: 'talk_open.png',
@@ -101,10 +123,9 @@
   }
 
   // ---------------------------------------------------------------- 상태
-  var state = R.normalizeState({});
+  var state = { name: '', description: '' };
   var slots = {};
-  ALL_12_IDS.forEach(function (k) { slots[k] = { source: 'generated', blob: null, url: null, rawBlob: null, chroma: false }; });
-  var uploadImgs = {};       // key -> HTMLImageElement (업로드 슬롯 미리보기용)
+  ALL_12_IDS.forEach(function (k) { slots[k] = { blob: null, url: null, rawBlob: null, chroma: false, img: null }; });
   var previewKey = 'idle_open';
   var busy = false;
   var spriteCanvases = {};
@@ -117,12 +138,12 @@
   var motion = { breath: true, bounce: false, level: 0.6 };
   var motionRaf = null;
   var blinkOverrideKey = null;
-  var liveCache = { key: null, rev: -1, src: null, canvas: null };
+  var liveCache = { key: null, src: null, canvas: null };
 
   var liveCanvas, liveCtx;
   var exportStatus, genStatus, uploadStatus, promptStatus, aiStatus, vrmStatus;
   var autoBlinkEl, blinkTimer = null, blinkOffTimer = null;
-  var genCanvas, genCtx;
+  var reducedMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   function setStatus(el, text, kind) {
     if (!el) return;
@@ -136,56 +157,40 @@
     if (on) el.setAttribute('aria-busy', 'true'); else el.removeAttribute('aria-busy');
   }
 
-  // ---------------------------------------------------------------- 컨트롤 생성
-  function buildOptionGroups() {
-    $$('[data-options]').forEach(function (box) {
-      var field = box.getAttribute('data-options');
-      (R.OPTIONS[field] || []).forEach(function (opt) {
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'opt-chip';
-        b.textContent = opt.label;
-        b.setAttribute('data-field', field);
-        b.setAttribute('data-value', opt.value);
-        b.setAttribute('aria-pressed', 'false');
-        box.appendChild(b);
-      });
-    });
+  function uploadedKeys() {
+    return ALL_12_IDS.filter(function (k) { return !!slots[k].blob; });
+  }
+  function hasUploaded() { return uploadedKeys().length > 0; }
+  function firstEmptyKey() {
+    for (var i = 0; i < ALL_12_IDS.length; i++) if (!slots[ALL_12_IDS[i]].blob) return ALL_12_IDS[i];
+    return null;
+  }
+  function normalizePreview() {
+    if ((!slots[previewKey] || !slots[previewKey].img)) {
+      var first = uploadedKeys()[0];
+      if (first) previewKey = first;
+    }
+  }
+  function activeKey() {
+    if (blinkOverrideKey && slots[blinkOverrideKey] && slots[blinkOverrideKey].img) return blinkOverrideKey;
+    return previewKey;
   }
 
-  function buildSwatches() {
-    var presets = { skin: R.SKIN_PRESETS, hair: R.HAIR_PRESETS, eyeColor: R.EYE_PRESETS };
-    $$('[data-swatches]').forEach(function (box) {
-      var field = box.getAttribute('data-swatches');
-      (presets[field] || []).forEach(function (preset) {
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'swatch';
-        b.style.background = preset.value;
-        b.setAttribute('data-field', field);
-        b.setAttribute('data-value', preset.value);
-        b.setAttribute('aria-label', preset.label);
-        b.title = preset.label;
-        b.setAttribute('aria-pressed', 'false');
-        box.appendChild(b);
-      });
-    });
-  }
-
+  // ---------------------------------------------------------------- 카드 / 그리드
   function spriteCardHtml(key, kind) {
-    var label = META[key].label;
+    var label = SPRITE_META[key].label;
     var thumbBtn = kind === 'sprites'
-      ? '<button class="sprite-thumb" type="button" data-action="preview" data-key="' + key + '" aria-label="' + esc(label) + ' 미리보기"><canvas width="256" height="256" aria-hidden="true"></canvas></button>'
+      ? '<button class="sprite-thumb" type="button" data-action="preview" data-key="' + key + '" aria-label="' + esc(label) + ' 미리보기로 보기"><canvas width="256" height="256" aria-hidden="true"></canvas></button>'
       : '<div class="sprite-thumb"><canvas width="256" height="256" aria-hidden="true"></canvas></div>';
     var actions = kind === 'sprites'
       ? '<button class="btn btn-light btn-mini" type="button" data-action="download" data-key="' + key + '">PNG 저장</button>'
       : '<button class="btn btn-light btn-mini" type="button" data-action="upload" data-key="' + key + '">PNG 업로드</button>' +
-        '<button class="btn btn-light btn-mini" type="button" data-action="revert" data-key="' + key + '" hidden>생성본으로</button>';
+        '<button class="btn btn-light btn-mini" type="button" data-action="clear" data-key="' + key + '" hidden>비우기</button>';
     return thumbBtn +
       '<div class="sprite-info">' +
         '<p class="sprite-name">' + esc(label) + '</p>' +
         '<p class="sprite-key"><code>' + key + '</code></p>' +
-        '<div class="sprite-badges"><span class="badge" data-badge="state">미생성</span></div>' +
+        '<div class="sprite-badges"><span class="badge badge-warn" data-badge="state">누락 · 비어 있음</span></div>' +
       '</div>' +
       '<div class="sprite-actions">' + actions + '</div>';
   }
@@ -194,14 +199,14 @@
     var sgrid = $('#sprite-grid'), ugrid = $('#upload-grid');
     ALL_12_IDS.forEach(function (key) {
       var card = document.createElement('article');
-      card.className = 'sprite-card';
+      card.className = 'sprite-card is-empty';
       card.setAttribute('data-key', key);
       card.innerHTML = spriteCardHtml(key, 'sprites');
       sgrid.appendChild(card);
       spriteCanvases[key] = $('canvas', card);
 
       var ucard = document.createElement('article');
-      ucard.className = 'sprite-card';
+      ucard.className = 'sprite-card is-empty';
       ucard.setAttribute('data-key', key);
       ucard.innerHTML = spriteCardHtml(key, 'upload');
       ugrid.appendChild(ucard);
@@ -209,73 +214,70 @@
     });
   }
 
-  // ---------------------------------------------------------------- 상태 → 컨트롤 / 화면
+  // ---------------------------------------------------------------- 상태 → 화면
   function updateControls() {
-    $$('.opt-chip[data-field]').forEach(function (b) {
-      var field = b.getAttribute('data-field'), val = b.getAttribute('data-value');
-      var on = field === 'accessories' ? state.accessories.indexOf(val) >= 0 : state[field] === val;
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-    $$('.swatch[data-field]').forEach(function (b) {
-      var field = b.getAttribute('data-field'), val = b.getAttribute('data-value');
-      b.setAttribute('aria-pressed', String(state[field] || '').toLowerCase() === val.toLowerCase() ? 'true' : 'false');
-    });
-    $$('input[type="color"][data-color]').forEach(function (inp) {
-      var field = inp.getAttribute('data-color');
-      if (inp.value.toLowerCase() !== String(state[field]).toLowerCase()) inp.value = state[field];
-    });
-    var bgColor = $('#bg-color');
-    if (bgColor.value.toLowerCase() !== String(state.bgColor).toLowerCase()) bgColor.value = state.bgColor;
-    $('#bg-solid-row').hidden = state.bg !== 'solid';
-    $('#blush-toggle').checked = !!state.blush;
-    var bl = Math.round(state.blushLevel * 100);
-    $('#blush-level').value = String(bl);
-    $('#blush-level-out').textContent = String(bl);
     var nameInput = $('#avatar-name');
-    if (document.activeElement !== nameInput && nameInput.value !== state.name) nameInput.value = state.name;
+    if (nameInput && document.activeElement !== nameInput && nameInput.value !== state.name) nameInput.value = state.name;
+  }
+
+  function updateEmptyState() {
+    var has = hasUploaded();
+    var empty = $('#preview-empty');
+    if (empty) empty.hidden = has;
+    if (liveCanvas) liveCanvas.hidden = !has;
+    var frame = $('#preview-frame');
+    if (frame) frame.classList.toggle('is-empty', !has);
+  }
+
+  function updateExportMeta() {
+    var meta = $('#export-meta');
+    if (!meta) return;
+    var n = uploadedKeys().length;
+    meta.textContent = n
+      ? ('업로드한 ' + n + '/12장 PNG(' + outputSize + '×' + outputSize + ') + manifest.json')
+      : ('아직 올린 이미지가 없어요 · ' + outputSize + '×' + outputSize + ' PNG + manifest.json');
   }
 
   function ensureLiveCache(key) {
-    var slot = slots[key] || slots.idle_open;
-    var srcMarker = slot.source === 'uploaded' ? (slot.url || 'up') : 'gen';
-    if (liveCache.canvas && liveCache.key === key && liveCache.rev === stateRev && liveCache.src === srcMarker) {
-      return liveCache.canvas;
-    }
+    var slot = slots[key];
+    if (!slot || !slot.img) return null;
+    if (liveCache.canvas && liveCache.key === key && liveCache.src === slot.url) return liveCache.canvas;
     var c = liveCache.canvas || document.createElement('canvas');
     c.width = 512; c.height = 512;
     var x = c.getContext('2d');
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.clearRect(0, 0, 512, 512);
-    if (slot.source === 'uploaded' && uploadImgs[key]) {
-      x.drawImage(uploadImgs[key], 0, 0, 512, 512);
-    } else {
-      R.drawSprite(x, key, state, 512);
-    }
-    liveCache.key = key; liveCache.rev = stateRev; liveCache.src = srcMarker;
+    x.drawImage(slot.img, 0, 0, 512, 512);
+    liveCache.key = key; liveCache.src = slot.url;
     return c;
   }
 
   function updatePreviewLabel(key) {
-    var slot = slots[key] || slots.idle_open;
     var labelEl = $('#preview-label');
-    if (labelEl) labelEl.textContent = META[key].label + (slot.source === 'uploaded' ? ' · 업로드' : '');
+    if (!labelEl) return;
+    if (!hasUploaded()) { labelEl.textContent = '이미지 없음'; return; }
+    var k = (key && slots[key] && slots[key].img) ? key : previewKey;
+    if (!slots[k] || !slots[k].img) { labelEl.textContent = '이미지 없음'; return; }
+    labelEl.textContent = SPRITE_META[k].label + ' · 업로드';
   }
 
   function drawLiveKey(key) {
     var bmp = ensureLiveCache(key);
     liveCtx.setTransform(1, 0, 0, 1, 0, 0);
     liveCtx.clearRect(0, 0, 512, 512);
-    liveCtx.drawImage(bmp, 0, 0, 512, 512);
+    if (bmp) liveCtx.drawImage(bmp, 0, 0, 512, 512);
     updatePreviewLabel(key);
   }
 
   // ---------------------------------------------------------------- 실시간 움직임 미리보기
   function motionActive() {
-    return !reducedMotion.matches && (motion.breath || motion.bounce) && motion.level > 0.001;
+    return !reducedMotion.matches && (motion.breath || motion.bounce) && motion.level > 0.001 &&
+      !!(slots[previewKey] && slots[previewKey].img);
   }
   function drawLiveFrame(tSec) {
-    var key = blinkOverrideKey || previewKey;
+    var key = activeKey();
     var bmp = ensureLiveCache(key);
+    if (!bmp) return;
     var lvl = motion.level;
     var dy = 0, sx = 1, sy = 1, rot = 0;
     if (motion.breath) {
@@ -306,7 +308,7 @@
     if (motionRaf != null || !motionActive()) return;
     var start = performance.now();
     var tick = function (now) {
-      if (!motionActive()) { motionRaf = null; drawLiveKey(blinkOverrideKey || previewKey); return; }
+      if (!motionActive()) { motionRaf = null; drawLiveKey(activeKey()); return; }
       drawLiveFrame((now - start) / 1000);
       motionRaf = requestAnimationFrame(tick);
     };
@@ -320,6 +322,7 @@
     if (!breathEl) return;
     var reduced = !!reducedMotion.matches;
     breathEl.disabled = reduced; bounceEl.disabled = reduced; lvlEl.disabled = reduced;
+    if (autoBlinkEl) { autoBlinkEl.disabled = reduced; if (reduced) autoBlinkEl.checked = false; }
     breathEl.checked = !reduced && motion.breath;
     bounceEl.checked = !reduced && motion.bounce;
     var lvl = Math.round(motion.level * 100);
@@ -329,28 +332,35 @@
     if (hint) {
       hint.textContent = reduced
         ? '운영체제의 ‘동작 줄이기(prefers-reduced-motion)’ 설정을 따르고 있어 움직임을 자동으로 멈췄어요.'
-        : '호흡·미세 고개 기울기로 살아 움직여요. ‘말하기 바운스’를 켜면 말할 때처럼 통통 튀어요.';
+        : (hasUploaded()
+          ? '호흡·미세 고개 기울기로 살아 움직여요. ‘말하기 바운스’를 켜면 말할 때처럼 통통 튀어요.'
+          : '이미지를 올리면 호흡·미세 고개 기울기·말하기 바운스 미리보기가 여기에 움직여요.');
     }
   }
   function refreshMotion() {
     updateMotionControls();
     if (motionActive()) startMotionLoop();
-    else { stopMotionLoop(); drawLiveKey(blinkOverrideKey || previewKey); }
+    else { stopMotionLoop(); drawLiveKey(activeKey()); }
   }
   function drawLiveNow() {
     if (motionActive()) startMotionLoop();
-    else drawLiveKey(blinkOverrideKey || previewKey);
+    else {
+      stopMotionLoop();
+      var k = activeKey();
+      if (slots[k] && slots[k].img) drawLiveKey(k);
+      else {
+        liveCtx.setTransform(1, 0, 0, 1, 0, 0);
+        liveCtx.clearRect(0, 0, 512, 512);
+      }
+    }
+    updatePreviewLabel(activeKey());
   }
 
   function drawThumb(ctx, key, size) {
     var slot = slots[key];
-    if (slot.source === 'uploaded' && uploadImgs[key]) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, size, size);
-      ctx.drawImage(uploadImgs[key], 0, 0, size, size);
-    } else {
-      R.drawSprite(ctx, key, state, size);
-    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    if (slot.img) ctx.drawImage(slot.img, 0, 0, size, size);
   }
 
   function drawGridThumbs() {
@@ -361,22 +371,31 @@
   }
 
   function slotBadge(slot) {
-    if (slot.source === 'uploaded') return { text: '업로드됨 · ' + outputSize + '×' + outputSize, cls: 'badge badge-upload' };
-    if (slot.blob) return { text: '생성됨 · ' + outputSize + '×' + outputSize, cls: 'badge badge-ok' };
-    return { text: '미생성', cls: 'badge' };
+    if (slot.blob) return { text: '업로드됨 · ' + outputSize + '×' + outputSize, cls: 'badge badge-upload' };
+    return { text: '누락 · 비어 있음', cls: 'badge badge-warn' };
   }
 
   function updateSlotBadges() {
     ALL_12_IDS.forEach(function (key) {
       var b = slotBadge(slots[key]);
+      var uploaded = !!slots[key].blob;
       $$('.sprite-card[data-key="' + key + '"]').forEach(function (card) {
         var badge = $('[data-badge="state"]', card);
         if (badge) { badge.textContent = b.text; badge.className = b.cls; }
-        if (card.parentNode && card.parentNode.id === 'sprite-grid') {
-          card.classList.toggle('is-selected', key === previewKey);
+        card.classList.toggle('is-empty', !uploaded);
+        var inSprite = card.parentNode && card.parentNode.id === 'sprite-grid';
+        var inUpload = card.parentNode && card.parentNode.id === 'upload-grid';
+        if (inSprite) {
+          card.classList.toggle('is-selected', uploaded && key === previewKey);
+          var dl = $('button[data-action="download"]', card);
+          if (dl) dl.disabled = !uploaded;
+          var pv = $('button[data-action="preview"]', card);
+          if (pv) pv.disabled = !uploaded;
         }
-        var rev = $('button[data-action="revert"]', card);
-        if (rev) rev.hidden = slots[key].source !== 'uploaded';
+        if (inUpload) {
+          var clr = $('button[data-action="clear"]', card);
+          if (clr) clr.hidden = !uploaded;
+        }
       });
     });
   }
@@ -384,25 +403,18 @@
   function refreshAll() {
     stateRev++;
     updateControls();
-    drawLiveNow();
-    updatePreviewLabel(blinkOverrideKey || previewKey);
+    normalizePreview();
+    if (!slots[blinkOverrideKey] || !slots[blinkOverrideKey].img) blinkOverrideKey = null;
+    updateEmptyState();
     drawGridThumbs();
     updateSlotBadges();
+    updateMotionControls();
+    updateExportMeta();
+    drawLiveNow();
     scheduleBlink();
   }
 
-  function markGeneratedDirty() {
-    var hadGenerated = false;
-    ALL_12_IDS.forEach(function (k) {
-      if (slots[k].source === 'generated') {
-        if (slots[k].blob) hadGenerated = true;
-        slots[k].blob = null;
-      }
-    });
-    if (hadGenerated) setStatus(genStatus, '파츠가 바뀌었어요 — “12장 PNG 생성”을 다시 누르거나 ZIP으로 내보내면 새로 만들어져요.');
-  }
-
-  // ---------------------------------------------------------------- 자동 깜빡임
+  // ---------------------------------------------------------------- 자동 깜빡임 (idle_open ↔ blink_closed 둘 다 올렸을 때만)
   function stopBlink() {
     clearTimeout(blinkTimer); clearTimeout(blinkOffTimer);
     blinkTimer = null; blinkOffTimer = null;
@@ -411,6 +423,7 @@
     stopBlink();
     if (reducedMotion.matches || !autoBlinkEl || !autoBlinkEl.checked) return;
     if (previewKey !== 'idle_open') return;
+    if (!slots.idle_open.img || !slots.blink_closed.img) return;
     blinkTimer = setTimeout(function () {
       blinkOverrideKey = 'blink_closed';
       if (motionRaf == null) drawLiveKey('blink_closed');
@@ -422,30 +435,13 @@
     }, 3200);
   }
 
-  // ---------------------------------------------------------------- PNG 생성 / 다운로드
+  // ---------------------------------------------------------------- PNG / ZIP
   function canvasToBlob(canvas) {
     return new Promise(function (resolve, reject) {
       canvas.toBlob(function (blob) {
         if (blob) resolve(blob); else reject(new Error('PNG 변환에 실패했어요'));
       }, 'image/png');
     });
-  }
-
-  function renderSlotBlob(key) {
-    if (genCanvas.width !== outputSize || genCanvas.height !== outputSize) {
-      genCanvas.width = outputSize; genCanvas.height = outputSize;
-    }
-    genCtx.setTransform(1, 0, 0, 1, 0, 0);
-    genCtx.clearRect(0, 0, outputSize, outputSize);
-    R.drawSprite(genCtx, key, state, outputSize);
-    return canvasToBlob(genCanvas);
-  }
-
-  function ensureSlotBlob(key) {
-    var s = slots[key];
-    if (s.source === 'uploaded' && s.blob) return Promise.resolve(s.blob);
-    if (s.blob) return Promise.resolve(s.blob);
-    return renderSlotBlob(key).then(function (blob) { s.blob = blob; return blob; });
   }
 
   function downloadBlob(blob, filename) {
@@ -458,58 +454,41 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
 
-  function generate12() {
-    if (busy) return Promise.resolve();
-    busy = true; setBusy('#btn-generate-12', true);
-    var total = 0, uploaded = 0;
-    setStatus(genStatus, '12장 PNG를 만드는 중…');
-    var chain = Promise.resolve();
-    ALL_12_IDS.forEach(function (key, idx) {
-      chain = chain.then(function () {
-        setStatus(genStatus, '만드는 중… ' + (idx + 1) + '/12 (' + key + ')');
-        return ensureSlotBlob(key);
-      }).then(function (blob) {
-        total += blob.size;
-        if (slots[key].source === 'uploaded') uploaded++;
-      });
-    });
-    return chain.then(function () {
-      updateSlotBadges(); drawGridThumbs(); drawLiveNow();
-      setStatus(genStatus, '12장 PNG 준비 완료 · ' + outputSize + '×' + outputSize + ' · ' + (uploaded ? '업로드 ' + uploaded + '장 포함 · ' : '') + '합계 ' + fmtBytes(total), 'ok');
-    }).catch(function (e) {
-      setStatus(genStatus, '생성 실패: ' + ((e && e.message) || e), 'err');
-    }).then(function () {
-      busy = false; setBusy('#btn-generate-12', false);
-    });
-  }
-
   function exportZip() {
     if (busy) return Promise.resolve();
+    var keys = uploadedKeys();
+    if (!keys.length) {
+      setStatus(exportStatus, '먼저 이미지를 올려 주세요 — ‘직접 업로드’ 탭에서 슬롯 PNG를 올리거나 미리보기의 “이미지 올리기”를 누르세요.', 'warn');
+      return Promise.resolve();
+    }
     busy = true;
     var btn = $('#btn-export-zip');
     setBusy(btn, true);
-    setStatus(exportStatus, '12장 PNG와 manifest.json을 ZIP으로 묶는 중…');
+    setStatus(exportStatus, keys.length + '장 PNG와 manifest.json을 ZIP으로 묶는 중…');
     var files = [];
     var chain = Promise.resolve();
-    ALL_12_IDS.forEach(function (key) {
+    keys.forEach(function (key) {
       chain = chain.then(function () {
-        return ensureSlotBlob(key).then(function (blob) {
-          return blob.arrayBuffer().then(function (ab) {
-            var buf = new Uint8Array(ab);
-            if (!(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47)) {
-              throw new Error(key + ' 이미지가 PNG가 아니에요');
-            }
-            files.push({ name: key + '.png', data: buf });
-          });
+        return slots[key].blob.arrayBuffer().then(function (ab) {
+          var buf = new Uint8Array(ab);
+          if (!(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47)) {
+            throw new Error(key + ' 이미지가 PNG가 아니에요');
+          }
+          files.push({ name: key + '.png', data: buf });
         });
       });
     });
     return chain.then(function () {
-      files.push({ name: 'manifest.json', data: JSON.stringify(buildManifest(state), null, 2) });
+      files.push({ name: 'manifest.json', data: JSON.stringify(buildManifest(keys), null, 2) });
       var zip = Z.buildZip(files);
       downloadBlob(new Blob([zip], { type: 'application/zip' }), 'avatar-studio-pack.zip');
       updateSlotBadges(); drawGridThumbs(); drawLiveNow();
-      setStatus(exportStatus, 'ZIP 내보내기 완료 · 12장 PNG(' + outputSize + '×' + outputSize + ') + manifest.json · ' + fmtBytes(zip.byteLength) + ' · 압축을 풀어 tracker의 output\\pngtuber 폴더에 넣으세요.', 'ok');
+      var missing = ALL_12_IDS.length - keys.length;
+      var head = missing
+        ? ('ZIP 내보내기 완료 · 일부 ' + keys.length + '/12장 PNG(' + outputSize + '×' + outputSize + ') + manifest.json')
+        : ('ZIP 내보내기 완료 · 12장 전체 PNG(' + outputSize + '×' + outputSize + ') + manifest.json');
+      var tail = missing ? ' · 아직 비어 있는 ' + missing + '개 슬롯은 빠졌어요(빠진 슬롯은 manifest에도 표시돼요).' : '';
+      setStatus(exportStatus, head + ' · ' + fmtBytes(zip.byteLength) + tail + ' 압축을 풀어 tracker의 output\\pngtuber 폴더에 넣으세요.', 'ok');
     }).catch(function (e) {
       setStatus(exportStatus, '내보내기 실패: ' + ((e && e.message) || e), 'err');
     }).then(function () {
@@ -518,13 +497,12 @@
   }
 
   function downloadOne(key) {
-    ensureSlotBlob(key).then(function (blob) {
-      downloadBlob(blob, key + '.png');
-      updateSlotBadges(); drawGridThumbs(); drawLiveNow();
-      setStatus(genStatus, key + '.png 저장 완료 (' + fmtBytes(blob.size) + ')', 'ok');
-    }).catch(function (e) {
-      setStatus(genStatus, 'PNG 저장 실패: ' + ((e && e.message) || e), 'err');
-    });
+    if (!slots[key].blob) {
+      setStatus(genStatus, SPRITE_META[key].label + ' 슬롯은 아직 비어 있어요 — ‘직접 업로드’ 탭에서 먼저 올려 주세요.', 'warn');
+      return;
+    }
+    downloadBlob(slots[key].blob, key + '.png');
+    setStatus(genStatus, key + '.png 저장 완료 (' + fmtBytes(slots[key].blob.size) + ')', 'ok');
   }
 
   // ---------------------------------------------------------------- 업로드 + 크로마키 제거
@@ -620,11 +598,12 @@
     var url = URL.createObjectURL(outBlob);
     return loadImageFromUrl(url).then(function (img) {
       slots[key] = {
-        source: 'uploaded', blob: outBlob, url: url,
+        blob: outBlob, url: url,
         rawBlob: (meta && meta.rawBlob) || null,
-        chroma: !!(meta && meta.chroma)
+        chroma: !!(meta && meta.chroma),
+        img: img
       };
-      uploadImgs[key] = img;
+      if (!meta || meta.setPreview !== false) previewKey = key;
       refreshAll();
     });
   }
@@ -638,22 +617,23 @@
     }
     setStatus(uploadStatus, key + ' 슬롯에 업로드 중…');
     var useChroma = $('#chroma-enabled').checked;
+    var despill = $('#chroma-despill').checked;
     return normalizeToPng(file, useChroma, outputSize).then(function (outBlob) {
       return installUploaded(key, outBlob, { rawBlob: file, chroma: useChroma }).then(function () {
-        setStatus(uploadStatus, key + ' 슬롯을 업로드 이미지로 바꿨어요' + (useChroma ? ' (배경색 제거 적용)' : '') + ' · ' + outputSize + '×' + outputSize + ' PNG', 'ok');
+        setStatus(uploadStatus, key + ' 슬롯에 올렸어요' + (useChroma ? ' (크로마키' + (despill ? ' + 1px 디스필' : '') + ' 적용)' : '') + ' · ' + outputSize + '×' + outputSize + ' PNG', 'ok');
       });
     }).catch(function (e) {
       setStatus(uploadStatus, '업로드 실패: ' + ((e && e.message) || e), 'err');
     });
   }
 
-  function revertSlot(key) {
-    if (slots[key].source !== 'uploaded') return;
+  function clearSlot(key) {
+    if (!slots[key].blob) return;
     if (slots[key].url) URL.revokeObjectURL(slots[key].url);
-    delete uploadImgs[key];
-    slots[key] = { source: 'generated', blob: null, url: null, rawBlob: null, chroma: false };
+    slots[key] = { blob: null, url: null, rawBlob: null, chroma: false, img: null };
+    if (previewKey === key) blinkOverrideKey = null;
     refreshAll();
-    setStatus(uploadStatus, key + ' 슬롯을 다시 자동 생성본으로 되돌렸어요.');
+    setStatus(uploadStatus, key + ' 슬롯을 비웠어요.');
   }
 
   // ---------------------------------------------------------------- 출력 해상도 (512 / 1024)
@@ -663,24 +643,19 @@
     if (sel && sel.value !== String(next)) sel.value = String(next);
     if (next === outputSize) return Promise.resolve();
     outputSize = next;
-    var meta = $('#export-meta');
-    if (meta) meta.textContent = '12장 PNG(' + outputSize + '×' + outputSize + ') + manifest.json';
-    ALL_12_IDS.forEach(function (k) {
-      if (slots[k].source === 'generated') slots[k].blob = null;
-    });
+    var keepPreview = previewKey;
     var chain = Promise.resolve();
-    ALL_12_IDS.forEach(function (k) {
-      if (slots[k].source === 'uploaded') {
-        chain = chain.then(function () {
-          var cur = slots[k];
-          if (!cur.rawBlob) { cur.blob = null; return null; }
-          return normalizeToPng(cur.rawBlob, !!cur.chroma, outputSize).then(function (blob) {
-            return installUploaded(k, blob, { rawBlob: cur.rawBlob, chroma: cur.chroma });
-          });
+    uploadedKeys().forEach(function (k) {
+      chain = chain.then(function () {
+        var cur = slots[k];
+        if (!cur.rawBlob) return null;
+        return normalizeToPng(cur.rawBlob, !!cur.chroma, outputSize).then(function (blob) {
+          return installUploaded(k, blob, { rawBlob: cur.rawBlob, chroma: cur.chroma, setPreview: false });
         });
-      }
+      });
     });
     return chain.then(function () {
+      previewKey = keepPreview;
       refreshAll();
       setStatus(exportStatus, '출력 해상도를 ' + outputSize + '×' + outputSize + '로 바꿨어요. “ZIP으로 내보내기”를 누르면 새 해상도로 만들어져요.');
     }).catch(function (e) {
@@ -907,7 +882,8 @@
       return '<span class="token miss">✗ ' + esc(e.label) + ' 누락</span>';
     }).join('');
 
-    $('#vrm-expr-title').textContent = '표정 목록 (' + rep.expressions.length + '개)';    var exprs = $('#vrm-expressions');
+    $('#vrm-expr-title').textContent = '표정 목록 (' + rep.expressions.length + '개)';
+    var exprs = $('#vrm-expressions');
     exprs.innerHTML = rep.expressions.length
       ? rep.expressions.map(function (n) { return '<span class="token neutral">' + esc(n) + '</span>'; }).join('')
       : '<span class="token neutral">표정이 없어요</span>';
@@ -1073,63 +1049,14 @@
 
   // ---------------------------------------------------------------- 초기화
   function bindEvents() {
-    // 옵션 칩
-    document.addEventListener('click', function (e) {
-      var btn = e.target.closest ? e.target.closest('.opt-chip[data-field]') : null;
-      if (!btn) return;
-      var field = btn.getAttribute('data-field'), val = btn.getAttribute('data-value');
-      if (field === 'accessories') {
-        var idx = state.accessories.indexOf(val);
-        if (idx >= 0) state.accessories.splice(idx, 1); else state.accessories.push(val);
-      } else {
-        state[field] = val;
-      }
-      state = R.normalizeState(state);
-      markGeneratedDirty();
-      refreshAll();
-    });
-
-    // 색 스와치 / 컬러 픽커
-    document.addEventListener('click', function (e) {
-      var btn = e.target.closest ? e.target.closest('.swatch[data-field]') : null;
-      if (!btn) return;
-      state[btn.getAttribute('data-field')] = btn.getAttribute('data-value');
-      markGeneratedDirty();
-      refreshAll();
-    });
-    $$('input[type="color"][data-color]').forEach(function (inp) {
-      inp.addEventListener('input', function () {
-        state[inp.getAttribute('data-color')] = inp.value;
-        markGeneratedDirty();
-        refreshAll();
-      });
-    });
-    $('#bg-color').addEventListener('input', function () {
-      state.bgColor = this.value;
-      markGeneratedDirty();
-      refreshAll();
-    });
-
     $('#avatar-name').addEventListener('input', function () { state.name = this.value; });
-    $('#blush-toggle').addEventListener('change', function () { state.blush = this.checked; markGeneratedDirty(); refreshAll(); });
-    $('#blush-level').addEventListener('input', function () {
-      state.blushLevel = clamp01(Number(this.value) / 100);
-      $('#blush-level-out').textContent = this.value;
-      markGeneratedDirty();
-      refreshAll();
-    });
 
-    $('#btn-reset').addEventListener('click', function () {
-      var keepName = state.name, keepDesc = state.description;
-      state = R.normalizeState({ name: keepName, description: keepDesc });
-      $('#avatar-name').value = state.name;
-      markGeneratedDirty();
-      refreshAll();
-    });
-    $('#btn-random').addEventListener('click', randomize);
-
-    $('#btn-generate-12').addEventListener('click', function () { generate12(); });
     $('#btn-export-zip').addEventListener('click', function () { exportZip(); });
+
+    $('#btn-empty-upload').addEventListener('click', function () {
+      pendingUploadKey = firstEmptyKey() || previewKey;
+      uploadFileInput.click();
+    });
 
     autoBlinkEl.addEventListener('change', function () {
       if (this.checked) scheduleBlink();
@@ -1153,33 +1080,53 @@
     // 출력 해상도
     $('#export-size').addEventListener('change', function () { applyOutputSize(Number(this.value)); });
 
-    // 스프라이트 그리드
+    // 감정 12종 그리드
     $('#sprite-grid').addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('button[data-action]') : null;
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
       var key = btn.getAttribute('data-key'), action = btn.getAttribute('data-action');
-      if (action === 'preview') { previewKey = key; refreshAll(); }
-      else if (action === 'download') downloadOne(key);
+      if (action === 'preview') {
+        if (!slots[key].blob) return;
+        previewKey = key;
+        refreshAll();
+        setStatus(genStatus, SPRITE_META[key].label + ' 슬롯을 미리보기로 보여 주고 있어요.', 'ok');
+      } else if (action === 'download') {
+        downloadOne(key);
+      }
     });
 
     // 업로드
-    var fileInput = document.createElement('input');
-    fileInput.type = 'file';
-    fileInput.accept = 'image/png,image/jpeg,image/webp,image/*';
-    fileInput.hidden = true;
-    fileInput.id = 'upload-input';
-    document.body.appendChild(fileInput);
-    fileInput.addEventListener('change', function () {
-      var f = fileInput.files && fileInput.files[0];
+    uploadFileInput.addEventListener('change', function () {
+      var f = uploadFileInput.files && uploadFileInput.files[0];
       if (f && pendingUploadKey) handleUpload(pendingUploadKey, f);
-      fileInput.value = '';
+      uploadFileInput.value = '';
     });
-    $('#upload-grid').addEventListener('click', function (e) {
+    var ugrid = $('#upload-grid');
+    ugrid.addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('button[data-action]') : null;
       if (!btn) return;
       var key = btn.getAttribute('data-key'), action = btn.getAttribute('data-action');
-      if (action === 'upload') { pendingUploadKey = key; fileInput.click(); }
-      else if (action === 'revert') revertSlot(key);
+      if (action === 'upload') { pendingUploadKey = key; uploadFileInput.click(); }
+      else if (action === 'clear') clearSlot(key);
+    });
+    ugrid.addEventListener('dragover', function (e) {
+      var card = e.target.closest ? e.target.closest('.sprite-card') : null;
+      if (!card) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      card.classList.add('dragover');
+    });
+    ugrid.addEventListener('dragleave', function (e) {
+      var card = e.target.closest ? e.target.closest('.sprite-card') : null;
+      if (card) card.classList.remove('dragover');
+    });
+    ugrid.addEventListener('drop', function (e) {
+      var card = e.target.closest ? e.target.closest('.sprite-card') : null;
+      if (!card) return;
+      e.preventDefault();
+      card.classList.remove('dragover');
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) handleUpload(card.getAttribute('data-key'), f);
     });
     $('#chroma-tol').addEventListener('input', function () { $('#chroma-tol-out').textContent = this.value; });
 
@@ -1266,34 +1213,8 @@
   }
 
   function clamp01(v) { v = Number(v); if (!isFinite(v)) v = 0; return v < 0 ? 0 : v > 1 ? 1 : v; }
-  function pickOne(list) { return list[Math.floor(Math.random() * list.length)].value; }
-  function randomize() {
-    var accPool = R.OPTIONS.accessories.map(function (o) { return o.value; });
-    var acc = accPool.filter(function () { return Math.random() < 0.32; });
-    if (acc.length > 2) acc = acc.slice(0, 2);
-    state = R.normalizeState({
-      name: state.name,
-      description: state.description,
-      skin: pickOne(R.SKIN_PRESETS),
-      hair: pickOne(R.HAIR_PRESETS),
-      eyeColor: pickOne(R.EYE_PRESETS),
-      face: pickOne(R.OPTIONS.face),
-      bangs: pickOne(R.OPTIONS.bangs),
-      backHair: pickOne(R.OPTIONS.backHair),
-      eyeShape: pickOne(R.OPTIONS.eyeShape),
-      brow: pickOne(R.OPTIONS.brow),
-      outfit: pickOne(R.OPTIONS.outfit),
-      accessories: acc,
-      blush: Math.random() < 0.7,
-      blushLevel: Math.round((0.3 + Math.random() * 0.6) * 100) / 100,
-      bg: state.bg,
-      bgColor: state.bgColor
-    });
-    $('#avatar-name').value = state.name;
-    markGeneratedDirty();
-    refreshAll();
-    setStatus(exportStatus, '랜덤 캐릭터를 만들었어요. 마음에 들면 “ZIP으로 내보내기”를 누르세요.');
-  }
+
+  var uploadFileInput = null;
 
   function init() {
     liveCanvas = $('#live-canvas');
@@ -1307,35 +1228,37 @@
     autoBlinkEl = $('#auto-blink');
     if (reducedMotion.matches) autoBlinkEl.checked = false;
 
-    genCanvas = document.createElement('canvas');
-    genCanvas.width = outputSize; genCanvas.height = outputSize;
-    genCtx = genCanvas.getContext('2d');
+    uploadFileInput = document.createElement('input');
+    uploadFileInput.type = 'file';
+    uploadFileInput.accept = 'image/png,image/jpeg,image/webp,image/*';
+    uploadFileInput.hidden = true;
+    uploadFileInput.id = 'upload-input';
+    document.body.appendChild(uploadFileInput);
 
-    buildOptionGroups();
-    buildSwatches();
     buildSpriteGrids();
     bindEvents();
     updatePromptPreview();
-    updateControls();
     updateMotionControls();
     refreshAll();
 
     // 테스트/자동화용 읽기 위주 핸들 (앱 동작에는 영향 없음)
     window.AvatarStudio = {
+      getVersion: function () { return APP_VERSION; },
       getState: function () { return JSON.parse(JSON.stringify(state)); },
       getPreviewKey: function () { return previewKey; },
       getSlots: function () {
         var o = {};
-        ALL_12_IDS.forEach(function (k) { o[k] = { source: slots[k].source, hasBlob: !!slots[k].blob, size: slots[k].blob ? slots[k].blob.size : 0 }; });
+        ALL_12_IDS.forEach(function (k) { o[k] = { uploaded: !!slots[k].blob, hasBlob: !!slots[k].blob, size: slots[k].blob ? slots[k].blob.size : 0 }; });
         return o;
       },
-      buildManifest: function () { return buildManifest(state); },
-      getSlotBlob: function (k) { return ensureSlotBlob(k); },
+      getUploadedKeys: uploadedKeys,
+      buildManifest: function (presentIds) { return buildManifest(presentIds || uploadedKeys()); },
+      getSlotBlob: function (k) { return slots[k].blob ? Promise.resolve(slots[k].blob) : Promise.reject(new Error('비어 있는 슬롯이에요')); },
       generatePromptSet: generatePromptSet,
       promptsToText: promptsToText,
       selectTab: selectTab,
-      setPreviewKey: function (k) { if (slots[k]) { previewKey = k; refreshAll(); } },
-      generate12: generate12,
+      getTabNames: function () { return $$('.tab-btn').map(function (b) { return b.getAttribute('data-tab'); }); },
+      setPreviewKey: function (k) { if (slots[k] && slots[k].img) { previewKey = k; refreshAll(); } },
       exportZip: exportZip,
       getOutputSize: function () { return outputSize; },
       setOutputSize: function (s) { return applyOutputSize(Number(s)); },
@@ -1345,8 +1268,7 @@
           active: motionActive(), running: motionRaf != null, reduced: !!reducedMotion.matches
         };
       },
-      isMotionRunning: function () { return motionRaf != null; },
-      getRendererVersion: function () { return R.VERSION || ''; }
+      isMotionRunning: function () { return motionRaf != null; }
     };
   }
 

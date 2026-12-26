@@ -163,6 +163,7 @@ h1 { margin: 0 0 12px; font-size: clamp(26px, 4.4vw, 40px); font-weight: 700; li
 /* ---------- preview ---------- */
 .preview-wrap { margin: 0; }
 .preview-frame {
+  position: relative;
   width: 100%; max-width: 400px; margin: 0 auto; aspect-ratio: 1 / 1;
   border-radius: var(--radius); border: 1px solid var(--hair); overflow: hidden;
   background-color: #ffffff;
@@ -175,6 +176,15 @@ h1 { margin: 0 0 12px; font-size: clamp(26px, 4.4vw, 40px); font-weight: 700; li
   background-position: 0 0, 0 12px, 12px -12px, -12px 0;
 }
 .preview-frame canvas { width: 100%; height: 100%; display: block; }
+.preview-frame.is-empty { background-image: none; background-color: var(--tile); }
+.preview-empty {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 14px; text-align: center; color: var(--ink-2);
+}
+.preview-empty .empty-art { display: block; width: 48px; height: 48px; flex: 0 0 auto; color: var(--ink-2); }
+.empty-title { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--ink); }
+.empty-desc { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.preview-empty .btn { margin-top: 4px; flex: 0 0 auto; }
 .preview-cap { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; align-items: center; margin-top: 10px; }
 
 /* ---------- v2: 실시간 움직임 미리보기 + 출력 해상도 ---------- */
@@ -302,7 +312,9 @@ textarea.text-input { min-height: 96px; resize: vertical; }
   background: var(--tile); border: 1px solid var(--hair); border-radius: 16px; padding: 10px;
 }
 .sprite-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.22); }
+.sprite-card.dragover { border-color: var(--accent); background: #eef5ff; box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.3); }
 .sprite-thumb {
+  position: relative;
   display: block; width: 100%; padding: 0; border: 1px solid var(--hair); border-radius: 12px; cursor: pointer;
   overflow: hidden; background-color: #ffffff;
   background-image:
@@ -314,7 +326,16 @@ textarea.text-input { min-height: 96px; resize: vertical; }
   transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
 }
 .sprite-thumb:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08); }
+.sprite-thumb:disabled { cursor: default; }
+.sprite-thumb:disabled:hover { transform: none; box-shadow: none; }
 .sprite-thumb canvas { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; }
+.sprite-card.is-empty .sprite-thumb { border-style: dashed; cursor: default; }
+.sprite-card.is-empty .sprite-thumb::after {
+  content: "비어 있음"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, 0.74); color: var(--ink-2); font-size: 13px; font-weight: 600;
+}
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn:disabled:hover { transform: none; }
 .sprite-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .sprite-name { margin: 0; font-size: 14.5px; font-weight: 600; line-height: 1.35; color: var(--ink); }
 .sprite-key { margin: 0; font-size: 12px; color: var(--ink-2); }
@@ -326,6 +347,8 @@ textarea.text-input { min-height: 96px; resize: vertical; }
 .badge-upload { background: #e6f0ff; color: #0a4fa8; }
 .sprite-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
 .sprite-actions .btn { flex: 1 1 auto; }
+.sprite-actions .btn[data-action="clear"] { background: #fdeceb; color: var(--err-ink); }
+.sprite-actions .btn[data-action="clear"]:hover { background: #fadcd9; color: var(--err-ink); }
 
 /* ---------- chroma box ---------- */
 .chroma-box { margin-top: 14px; padding: 14px; border-radius: 16px; background: var(--tile); border: 1px solid var(--hair); }
