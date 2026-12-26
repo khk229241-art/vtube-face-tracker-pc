@@ -28,10 +28,10 @@
   var META = R.SPRITE_META;
   var reducedMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
-  // ---------------------------------------------------------------- vtube-face-tracker-pc 호환 상수
+  // ---------------------------------------------------------------- vtube-face-tracker-pc 호환 상수 (프롬프트 v2)
   // tracker_core/avatar_studio.py 의 STYLE_SUFFIX / NEGATIVE_PROMPT / EXPRESSION_PROMPTS 와 동일
-  var STYLE_SUFFIX = 'clean cel-shaded VTuber PNGTuber sprite, front-facing bust portrait, same character, identical hairstyle and outfit, crisp lineart, flat solid #00FF00 green-screen background, centered, high quality, no text';
-  var NEGATIVE_PROMPT = 'multiple characters, different outfit, different hairstyle, cropped head, cut-off hair, blurry, lowres, text, watermark, signature, busy background, extra limbs, realistic photo';
+  var STYLE_SUFFIX = 'high quality anime illustration, cel shaded, glossy eyes, clean lineart, live2d-ready bust portrait, front-facing, same character, identical hairstyle and outfit, centered, flat plain solid #00FF00 green-screen background, crisp details, vibrant colors, no text';
+  var NEGATIVE_PROMPT = 'multiple characters, different outfit, different hairstyle, cropped head, cut-off hair, blurry, lowres, text, watermark, signature, busy background, extra limbs, realistic photo, 3d render, green color spill, muddy eyes';
   var EXPRESSION_PROMPTS = [
     { id: 'idle_open', emotion: 'neutral', role: 'idle', modifier: 'neutral relaxed expression, eyes open, mouth closed with a tiny gentle smile, looking at viewer' },
     { id: 'blink_closed', emotion: 'neutral', role: 'blink', modifier: 'eyes fully closed (blink), mouth closed, relaxed neutral face' },
@@ -103,13 +103,21 @@
   // ---------------------------------------------------------------- 상태
   var state = R.normalizeState({});
   var slots = {};
-  ALL_12_IDS.forEach(function (k) { slots[k] = { source: 'generated', blob: null, url: null }; });
+  ALL_12_IDS.forEach(function (k) { slots[k] = { source: 'generated', blob: null, url: null, rawBlob: null, chroma: false }; });
   var uploadImgs = {};       // key -> HTMLImageElement (업로드 슬롯 미리보기용)
   var previewKey = 'idle_open';
   var busy = false;
   var spriteCanvases = {};
   var uploadCanvases = {};
   var pendingUploadKey = null;
+  var outputSize = 512;      // 512(기본·호환) | 1024(고화질)
+  var stateRev = 0;          // 미리보기 캐시 무효화용
+
+  // 살아있는 미리보기 움직임 (호흡 · 미세 고개 기울기 · 말하기 바운스)
+  var motion = { breath: true, bounce: false, level: 0.6 };
+  var motionRaf = null;
+  var blinkOverrideKey = null;
+  var liveCache = { key: null, rev: -1, src: null, canvas: null };
 
   var liveCanvas, liveCtx;
   var exportStatus, genStatus, uploadStatus, promptStatus, aiStatus, vrmStatus;
@@ -227,17 +235,111 @@
     if (document.activeElement !== nameInput && nameInput.value !== state.name) nameInput.value = state.name;
   }
 
-  function drawLiveKey(key) {
+  function ensureLiveCache(key) {
     var slot = slots[key] || slots.idle_open;
-    if (slot.source === 'uploaded' && uploadImgs[key]) {
-      liveCtx.setTransform(1, 0, 0, 1, 0, 0);
-      liveCtx.clearRect(0, 0, 512, 512);
-      liveCtx.drawImage(uploadImgs[key], 0, 0, 512, 512);
-    } else {
-      R.drawSprite(liveCtx, key, state, 512);
+    var srcMarker = slot.source === 'uploaded' ? (slot.url || 'up') : 'gen';
+    if (liveCache.canvas && liveCache.key === key && liveCache.rev === stateRev && liveCache.src === srcMarker) {
+      return liveCache.canvas;
     }
+    var c = liveCache.canvas || document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    var x = c.getContext('2d');
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.clearRect(0, 0, 512, 512);
+    if (slot.source === 'uploaded' && uploadImgs[key]) {
+      x.drawImage(uploadImgs[key], 0, 0, 512, 512);
+    } else {
+      R.drawSprite(x, key, state, 512);
+    }
+    liveCache.key = key; liveCache.rev = stateRev; liveCache.src = srcMarker;
+    return c;
+  }
+
+  function updatePreviewLabel(key) {
+    var slot = slots[key] || slots.idle_open;
     var labelEl = $('#preview-label');
-    labelEl.textContent = META[key].label + (slot.source === 'uploaded' ? ' · 업로드' : '');
+    if (labelEl) labelEl.textContent = META[key].label + (slot.source === 'uploaded' ? ' · 업로드' : '');
+  }
+
+  function drawLiveKey(key) {
+    var bmp = ensureLiveCache(key);
+    liveCtx.setTransform(1, 0, 0, 1, 0, 0);
+    liveCtx.clearRect(0, 0, 512, 512);
+    liveCtx.drawImage(bmp, 0, 0, 512, 512);
+    updatePreviewLabel(key);
+  }
+
+  // ---------------------------------------------------------------- 실시간 움직임 미리보기
+  function motionActive() {
+    return !reducedMotion.matches && (motion.breath || motion.bounce) && motion.level > 0.001;
+  }
+  function drawLiveFrame(tSec) {
+    var key = blinkOverrideKey || previewKey;
+    var bmp = ensureLiveCache(key);
+    var lvl = motion.level;
+    var dy = 0, sx = 1, sy = 1, rot = 0;
+    if (motion.breath) {
+      var ph = tSec * (2 * Math.PI / 4.4);
+      var s = Math.sin(ph);
+      dy += -4.2 * s * lvl;
+      sx += 0.012 * s * lvl;
+      sy += 0.016 * s * lvl;
+    }
+    rot += Math.sin(tSec * (2 * Math.PI / 7.3)) * 0.011 * lvl;
+    if (motion.bounce) {
+      var bp = tSec * (2 * Math.PI / 0.46);
+      var hop = Math.pow(Math.abs(Math.sin(bp)), 1.4);
+      dy += -12 * hop * lvl;
+      sy -= 0.035 * (1 - hop) * lvl;
+      sx += 0.022 * (1 - hop) * lvl;
+    }
+    liveCtx.setTransform(1, 0, 0, 1, 0, 0);
+    liveCtx.clearRect(0, 0, 512, 512);
+    liveCtx.translate(256, 400 + dy);
+    liveCtx.rotate(rot);
+    liveCtx.scale(sx, sy);
+    liveCtx.translate(-256, -400);
+    liveCtx.drawImage(bmp, 0, 0, 512, 512);
+    liveCtx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  function startMotionLoop() {
+    if (motionRaf != null || !motionActive()) return;
+    var start = performance.now();
+    var tick = function (now) {
+      if (!motionActive()) { motionRaf = null; drawLiveKey(blinkOverrideKey || previewKey); return; }
+      drawLiveFrame((now - start) / 1000);
+      motionRaf = requestAnimationFrame(tick);
+    };
+    motionRaf = requestAnimationFrame(tick);
+  }
+  function stopMotionLoop() {
+    if (motionRaf != null) { cancelAnimationFrame(motionRaf); motionRaf = null; }
+  }
+  function updateMotionControls() {
+    var breathEl = $('#motion-breath'), bounceEl = $('#motion-bounce'), lvlEl = $('#motion-level');
+    if (!breathEl) return;
+    var reduced = !!reducedMotion.matches;
+    breathEl.disabled = reduced; bounceEl.disabled = reduced; lvlEl.disabled = reduced;
+    breathEl.checked = !reduced && motion.breath;
+    bounceEl.checked = !reduced && motion.bounce;
+    var lvl = Math.round(motion.level * 100);
+    lvlEl.value = String(lvl);
+    var out = $('#motion-level-out'); if (out) out.textContent = String(lvl);
+    var hint = $('#motion-hint');
+    if (hint) {
+      hint.textContent = reduced
+        ? '운영체제의 ‘동작 줄이기(prefers-reduced-motion)’ 설정을 따르고 있어 움직임을 자동으로 멈췄어요.'
+        : '호흡·미세 고개 기울기로 살아 움직여요. ‘말하기 바운스’를 켜면 말할 때처럼 통통 튀어요.';
+    }
+  }
+  function refreshMotion() {
+    updateMotionControls();
+    if (motionActive()) startMotionLoop();
+    else { stopMotionLoop(); drawLiveKey(blinkOverrideKey || previewKey); }
+  }
+  function drawLiveNow() {
+    if (motionActive()) startMotionLoop();
+    else drawLiveKey(blinkOverrideKey || previewKey);
   }
 
   function drawThumb(ctx, key, size) {
@@ -259,8 +361,8 @@
   }
 
   function slotBadge(slot) {
-    if (slot.source === 'uploaded') return { text: '업로드됨', cls: 'badge badge-upload' };
-    if (slot.blob) return { text: '생성됨 · 512×512', cls: 'badge badge-ok' };
+    if (slot.source === 'uploaded') return { text: '업로드됨 · ' + outputSize + '×' + outputSize, cls: 'badge badge-upload' };
+    if (slot.blob) return { text: '생성됨 · ' + outputSize + '×' + outputSize, cls: 'badge badge-ok' };
     return { text: '미생성', cls: 'badge' };
   }
 
@@ -280,8 +382,10 @@
   }
 
   function refreshAll() {
+    stateRev++;
     updateControls();
-    drawLiveKey(previewKey);
+    drawLiveNow();
+    updatePreviewLabel(blinkOverrideKey || previewKey);
     drawGridThumbs();
     updateSlotBadges();
     scheduleBlink();
@@ -308,9 +412,11 @@
     if (reducedMotion.matches || !autoBlinkEl || !autoBlinkEl.checked) return;
     if (previewKey !== 'idle_open') return;
     blinkTimer = setTimeout(function () {
-      drawLiveKey('blink_closed');
+      blinkOverrideKey = 'blink_closed';
+      if (motionRaf == null) drawLiveKey('blink_closed');
       blinkOffTimer = setTimeout(function () {
-        drawLiveKey(previewKey);
+        blinkOverrideKey = null;
+        if (motionRaf == null) drawLiveKey(previewKey);
         scheduleBlink();
       }, 150);
     }, 3200);
@@ -326,8 +432,12 @@
   }
 
   function renderSlotBlob(key) {
+    if (genCanvas.width !== outputSize || genCanvas.height !== outputSize) {
+      genCanvas.width = outputSize; genCanvas.height = outputSize;
+    }
     genCtx.setTransform(1, 0, 0, 1, 0, 0);
-    R.drawSprite(genCtx, key, state, 512);
+    genCtx.clearRect(0, 0, outputSize, outputSize);
+    R.drawSprite(genCtx, key, state, outputSize);
     return canvasToBlob(genCanvas);
   }
 
@@ -364,8 +474,8 @@
       });
     });
     return chain.then(function () {
-      updateSlotBadges(); drawGridThumbs(); drawLiveKey(previewKey);
-      setStatus(genStatus, '12장 PNG 준비 완료 · 512×512 · ' + (uploaded ? '업로드 ' + uploaded + '장 포함 · ' : '') + '합계 ' + fmtBytes(total), 'ok');
+      updateSlotBadges(); drawGridThumbs(); drawLiveNow();
+      setStatus(genStatus, '12장 PNG 준비 완료 · ' + outputSize + '×' + outputSize + ' · ' + (uploaded ? '업로드 ' + uploaded + '장 포함 · ' : '') + '합계 ' + fmtBytes(total), 'ok');
     }).catch(function (e) {
       setStatus(genStatus, '생성 실패: ' + ((e && e.message) || e), 'err');
     }).then(function () {
@@ -398,8 +508,8 @@
       files.push({ name: 'manifest.json', data: JSON.stringify(buildManifest(state), null, 2) });
       var zip = Z.buildZip(files);
       downloadBlob(new Blob([zip], { type: 'application/zip' }), 'avatar-studio-pack.zip');
-      updateSlotBadges(); drawGridThumbs(); drawLiveKey(previewKey);
-      setStatus(exportStatus, 'ZIP 내보내기 완료 · 12장 PNG + manifest.json · ' + fmtBytes(zip.byteLength) + ' · 압축을 풀어 tracker의 output\\pngtuber 폴더에 넣으세요.', 'ok');
+      updateSlotBadges(); drawGridThumbs(); drawLiveNow();
+      setStatus(exportStatus, 'ZIP 내보내기 완료 · 12장 PNG(' + outputSize + '×' + outputSize + ') + manifest.json · ' + fmtBytes(zip.byteLength) + ' · 압축을 풀어 tracker의 output\\pngtuber 폴더에 넣으세요.', 'ok');
     }).catch(function (e) {
       setStatus(exportStatus, '내보내기 실패: ' + ((e && e.message) || e), 'err');
     }).then(function () {
@@ -410,7 +520,7 @@
   function downloadOne(key) {
     ensureSlotBlob(key).then(function (blob) {
       downloadBlob(blob, key + '.png');
-      updateSlotBadges(); drawGridThumbs(); drawLiveKey(previewKey);
+      updateSlotBadges(); drawGridThumbs(); drawLiveNow();
       setStatus(genStatus, key + '.png 저장 완료 (' + fmtBytes(blob.size) + ')', 'ok');
     }).catch(function (e) {
       setStatus(genStatus, 'PNG 저장 실패: ' + ((e && e.message) || e), 'err');
@@ -436,46 +546,84 @@
     });
   }
 
-  function removeChroma(ctx) {
+  function removeChroma(ctx, size) {
     var keyHex = $('#chroma-color').value || '#00FF00';
     var tol = Math.max(0, Math.min(150, Number($('#chroma-tol').value) || 0));
+    var despillEl = $('#chroma-despill');
+    var despill = !despillEl || despillEl.checked;
     var kr = parseInt(keyHex.slice(1, 3), 16) || 0;
     var kg = parseInt(keyHex.slice(3, 5), 16) || 0;
     var kb = parseInt(keyHex.slice(5, 7), 16) || 0;
-    var imgData = ctx.getImageData(0, 0, 512, 512);
+    var imgData = ctx.getImageData(0, 0, size, size);
     var d = imgData.data;
+    var w = size, h = size;
+    // 1) 색상 거리(유클리드) 허용 오차로 배경 제거
     for (var i = 0; i < d.length; i += 4) {
       if (d[i + 3] === 0) continue;
-      var dr = Math.abs(d[i] - kr), dg = Math.abs(d[i + 1] - kg), db = Math.abs(d[i + 2] - kb);
-      if (Math.max(dr, dg, db) <= tol) d[i + 3] = 0;
+      var dr = d[i] - kr, dg = d[i + 1] - kg, db = d[i + 2] - kb;
+      var dist = Math.sqrt(dr * dr + dg * dg + db * db);
+      if (dist <= tol) d[i + 3] = 0;
+    }
+    // 2) 가장자리 1px 디스필: 투명 픽셀에 닿은 경계 1px의 배경색 번짐을 중화
+    if (despill) {
+      var snap = new Uint8ClampedArray(d);
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          var p = (y * w + x) * 4;
+          if (snap[p + 3] === 0) continue;
+          var edge = false;
+          if (x > 0 && snap[p - 4 + 3] === 0) edge = true;
+          else if (x < w - 1 && snap[p + 4 + 3] === 0) edge = true;
+          else if (y > 0 && snap[p - w * 4 + 3] === 0) edge = true;
+          else if (y < h - 1 && snap[p + w * 4 + 3] === 0) edge = true;
+          if (!edge) continue;
+          var r = snap[p], g = snap[p + 1], b = snap[p + 2];
+          if (kg > kr && kg > kb) {
+            var gm = Math.max(r, b);
+            if (g > gm) g = gm + Math.round((g - gm) * 0.08);
+          } else if (kb > kr && kb > kg) {
+            var bm = Math.max(r, g);
+            if (b > bm) b = bm + Math.round((b - bm) * 0.08);
+          } else if (kr > kg && kr > kb) {
+            var rm = Math.max(g, b);
+            if (r > rm) r = rm + Math.round((r - rm) * 0.08);
+          }
+          d[p] = r; d[p + 1] = g; d[p + 2] = b;
+        }
+      }
     }
     ctx.putImageData(imgData, 0, 0);
   }
 
-  function normalizeToPng(sourceBlob, applyChroma) {
+  function normalizeToPng(sourceBlob, applyChroma, size) {
+    var outSize = size || outputSize || 512;
     return loadImageFromBlob(sourceBlob).then(function (img) {
       var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
       if (!w || !h) throw new Error('이미지 크기를 읽을 수 없어요');
       var c = document.createElement('canvas');
-      c.width = 512; c.height = 512;
+      c.width = outSize; c.height = outSize;
       var ctx = c.getContext('2d');
-      ctx.clearRect(0, 0, 512, 512);
-      var scale = Math.min(512 / w, 512 / h);
+      ctx.clearRect(0, 0, outSize, outSize);
+      var scale = Math.min(outSize / w, outSize / h);
       var dw = w * scale, dh = h * scale;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, (512 - dw) / 2, (512 - dh) / 2, dw, dh);
-      if (applyChroma) removeChroma(ctx);
+      ctx.drawImage(img, (outSize - dw) / 2, (outSize - dh) / 2, dw, dh);
+      if (applyChroma) removeChroma(ctx, outSize);
       return canvasToBlob(c);
     });
   }
 
-  function installUploaded(key, outBlob) {
+  function installUploaded(key, outBlob, meta) {
     var prev = slots[key];
     if (prev && prev.url) URL.revokeObjectURL(prev.url);
     var url = URL.createObjectURL(outBlob);
     return loadImageFromUrl(url).then(function (img) {
-      slots[key] = { source: 'uploaded', blob: outBlob, url: url };
+      slots[key] = {
+        source: 'uploaded', blob: outBlob, url: url,
+        rawBlob: (meta && meta.rawBlob) || null,
+        chroma: !!(meta && meta.chroma)
+      };
       uploadImgs[key] = img;
       refreshAll();
     });
@@ -490,9 +638,9 @@
     }
     setStatus(uploadStatus, key + ' 슬롯에 업로드 중…');
     var useChroma = $('#chroma-enabled').checked;
-    return normalizeToPng(file, useChroma).then(function (outBlob) {
-      return installUploaded(key, outBlob).then(function () {
-        setStatus(uploadStatus, key + ' 슬롯을 업로드 이미지로 바꿨어요' + (useChroma ? ' (배경색 제거 적용)' : '') + ' · 512×512 PNG', 'ok');
+    return normalizeToPng(file, useChroma, outputSize).then(function (outBlob) {
+      return installUploaded(key, outBlob, { rawBlob: file, chroma: useChroma }).then(function () {
+        setStatus(uploadStatus, key + ' 슬롯을 업로드 이미지로 바꿨어요' + (useChroma ? ' (배경색 제거 적용)' : '') + ' · ' + outputSize + '×' + outputSize + ' PNG', 'ok');
       });
     }).catch(function (e) {
       setStatus(uploadStatus, '업로드 실패: ' + ((e && e.message) || e), 'err');
@@ -503,9 +651,41 @@
     if (slots[key].source !== 'uploaded') return;
     if (slots[key].url) URL.revokeObjectURL(slots[key].url);
     delete uploadImgs[key];
-    slots[key] = { source: 'generated', blob: null, url: null };
+    slots[key] = { source: 'generated', blob: null, url: null, rawBlob: null, chroma: false };
     refreshAll();
     setStatus(uploadStatus, key + ' 슬롯을 다시 자동 생성본으로 되돌렸어요.');
+  }
+
+  // ---------------------------------------------------------------- 출력 해상도 (512 / 1024)
+  function applyOutputSize(size) {
+    var next = Number(size) === 1024 ? 1024 : 512;
+    var sel = $('#export-size');
+    if (sel && sel.value !== String(next)) sel.value = String(next);
+    if (next === outputSize) return Promise.resolve();
+    outputSize = next;
+    var meta = $('#export-meta');
+    if (meta) meta.textContent = '12장 PNG(' + outputSize + '×' + outputSize + ') + manifest.json';
+    ALL_12_IDS.forEach(function (k) {
+      if (slots[k].source === 'generated') slots[k].blob = null;
+    });
+    var chain = Promise.resolve();
+    ALL_12_IDS.forEach(function (k) {
+      if (slots[k].source === 'uploaded') {
+        chain = chain.then(function () {
+          var cur = slots[k];
+          if (!cur.rawBlob) { cur.blob = null; return null; }
+          return normalizeToPng(cur.rawBlob, !!cur.chroma, outputSize).then(function (blob) {
+            return installUploaded(k, blob, { rawBlob: cur.rawBlob, chroma: cur.chroma });
+          });
+        });
+      }
+    });
+    return chain.then(function () {
+      refreshAll();
+      setStatus(exportStatus, '출력 해상도를 ' + outputSize + '×' + outputSize + '로 바꿨어요. “ZIP으로 내보내기”를 누르면 새 해상도로 만들어져요.');
+    }).catch(function (e) {
+      setStatus(exportStatus, '해상도 변경 중 오류: ' + ((e && e.message) || e), 'err');
+    });
   }
 
   // ---------------------------------------------------------------- 프롬프트 복사 / 저장
@@ -628,8 +808,8 @@
         if (failCount && /HTTP (401|403)/.test(lastErr)) return null; // 인증 실패면 더 시도하지 않음
         setStatus(aiStatus, item.id + ' 요청 중… (' + (idx + 1) + '/' + items.length + ')');
         return aiRequestOne(mode, item).then(function (blob) {
-          return normalizeToPng(blob, useChroma).then(function (out) {
-            return installUploaded(item.id, out).then(function () {
+          return normalizeToPng(blob, useChroma, outputSize).then(function (out) {
+            return installUploaded(item.id, out, { rawBlob: blob, chroma: useChroma }).then(function () {
               okCount++;
               setStatus(aiStatus, item.id + ' 완료 (' + okCount + '/' + items.length + ')', 'ok');
             });
@@ -951,8 +1131,27 @@
     $('#btn-generate-12').addEventListener('click', function () { generate12(); });
     $('#btn-export-zip').addEventListener('click', function () { exportZip(); });
 
-    autoBlinkEl.addEventListener('change', function () { if (this.checked) scheduleBlink(); else { stopBlink(); drawLiveKey(previewKey); } });
-    if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', function () { if (reducedMotion.matches) { stopBlink(); drawLiveKey(previewKey); } else scheduleBlink(); });
+    autoBlinkEl.addEventListener('change', function () {
+      if (this.checked) scheduleBlink();
+      else { stopBlink(); blinkOverrideKey = null; if (motionRaf == null) drawLiveKey(previewKey); }
+    });
+    if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', function () {
+      if (reducedMotion.matches) stopBlink();
+      refreshMotion();
+      scheduleBlink();
+    });
+
+    // 실시간 움직임 미리보기 컨트롤
+    $('#motion-breath').addEventListener('change', function () { motion.breath = this.checked; refreshMotion(); });
+    $('#motion-bounce').addEventListener('change', function () { motion.bounce = this.checked; refreshMotion(); });
+    $('#motion-level').addEventListener('input', function () {
+      motion.level = clamp01(Number(this.value) / 100);
+      $('#motion-level-out').textContent = this.value;
+      refreshMotion();
+    });
+
+    // 출력 해상도
+    $('#export-size').addEventListener('change', function () { applyOutputSize(Number(this.value)); });
 
     // 스프라이트 그리드
     $('#sprite-grid').addEventListener('click', function (e) {
@@ -1022,6 +1221,27 @@
     });
     $('#btn-vrm-3d').addEventListener('click', function () { startThreePreview(); });
 
+    // 3D VRM 웹 스테이지 보조 버튼 (../vrm-stage.html)
+    var vrmStageBtn = $('#btn-vrm-stage');
+    if (vrmStageBtn) {
+      var dirPath = location.pathname.replace(/[^/]*$/, '');
+      var inStudioDir = /\/avatar-studio\/$/.test(dirPath);
+      var fileProto = location.protocol === 'file:';
+      var definitelyStandalone = !inStudioDir;
+      if (definitelyStandalone) {
+        var hintEl = $('#vrm-stage-hint');
+        if (hintEl) hintEl.textContent = '지금은 단독 폴더로 열려 ../vrm-stage.html 파일이 없어요. tracker ZIP의 docs\\avatar-studio\\ 폴더에서 열면 3D 웹 스테이지로 바로 연결돼요.';
+      }
+      vrmStageBtn.addEventListener('click', function (e) {
+        if (definitelyStandalone) {
+          e.preventDefault();
+          setStatus(vrmStatus, '오프라인 단독 실행에서는 3D VRM 웹 스테이지(../vrm-stage.html)가 함께 있지 않아 열 수 없어요. tracker ZIP의 docs\\avatar-studio\\ 폴더에서 열면 바로 연결돼요 · 웹: https://khk229241-art.github.io/vtube-face-tracker-pc/vrm-stage.html', 'warn');
+        } else if (fileProto) {
+          setStatus(vrmStatus, '오프라인 폴더에서 ../vrm-stage.html 을 여는 중이에요. 상위 폴더에 vrm-stage.html 이 없으면 열리지 않아요 — tracker ZIP의 docs\\avatar-studio\\ 폴더에서 열면 함께 들어 있어요.', 'warn');
+        }
+      });
+    }
+
     // 탭
     $$('.tab-btn').forEach(function (b) {
       b.addEventListener('click', function () { selectTab(b.getAttribute('data-tab')); });
@@ -1088,7 +1308,7 @@
     if (reducedMotion.matches) autoBlinkEl.checked = false;
 
     genCanvas = document.createElement('canvas');
-    genCanvas.width = 512; genCanvas.height = 512;
+    genCanvas.width = outputSize; genCanvas.height = outputSize;
     genCtx = genCanvas.getContext('2d');
 
     buildOptionGroups();
@@ -1097,6 +1317,7 @@
     bindEvents();
     updatePromptPreview();
     updateControls();
+    updateMotionControls();
     refreshAll();
 
     // 테스트/자동화용 읽기 위주 핸들 (앱 동작에는 영향 없음)
@@ -1115,7 +1336,17 @@
       selectTab: selectTab,
       setPreviewKey: function (k) { if (slots[k]) { previewKey = k; refreshAll(); } },
       generate12: generate12,
-      exportZip: exportZip
+      exportZip: exportZip,
+      getOutputSize: function () { return outputSize; },
+      setOutputSize: function (s) { return applyOutputSize(Number(s)); },
+      getMotion: function () {
+        return {
+          breath: motion.breath, bounce: motion.bounce, level: motion.level,
+          active: motionActive(), running: motionRaf != null, reduced: !!reducedMotion.matches
+        };
+      },
+      isMotionRunning: function () { return motionRaf != null; },
+      getRendererVersion: function () { return R.VERSION || ''; }
     };
   }
 

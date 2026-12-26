@@ -139,13 +139,14 @@ def validate_custom_app_path(path: str) -> Tuple[bool, str]:
 # 2. 표정 프롬프트 세트 (일관성 유지 12종)
 # ---------------------------------------------------------------------------
 STYLE_SUFFIX = (
-    "clean cel-shaded VTuber PNGTuber sprite, front-facing bust portrait, same character, "
-    "identical hairstyle and outfit, crisp lineart, flat solid #00FF00 green-screen background, "
-    "centered, high quality, no text"
+    "high quality anime illustration, cel shaded, glossy eyes, clean lineart, live2d-ready bust portrait, "
+    "front-facing, same character, identical hairstyle and outfit, centered, flat plain solid #00FF00 "
+    "green-screen background, crisp details, vibrant colors, no text"
 )
 NEGATIVE_PROMPT = (
     "multiple characters, different outfit, different hairstyle, cropped head, cut-off hair, blurry, "
-    "lowres, text, watermark, signature, busy background, extra limbs, realistic photo"
+    "lowres, text, watermark, signature, busy background, extra limbs, realistic photo, 3d render, "
+    "green color spill, muddy eyes"
 )
 
 EXPRESSION_PROMPTS: List[Dict[str, str]] = [

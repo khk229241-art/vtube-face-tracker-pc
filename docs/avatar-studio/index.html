@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F5F5F7">
-  <title>Avatar Studio — 우리 전용 버츄얼 아바타 제작 앱 (vtube-face-tracker-pc 호환)</title>
-  <meta name="description" content="파츠를 고르면 12장 PNGTuber 표정 세트와 vtube-face-tracker-pc 호환 ZIP(manifest.json 포함)이 바로 만들어지는 무료 오프라인 아바타 제작 앱. VRM 점검·직접 업로드·선택형 AI 생성 포함.">
+  <title>Avatar Studio v2 — 우리 전용 버츄얼 아바타 제작 앱 (vtube-face-tracker-pc 호환)</title>
+  <meta name="description" content="파츠를 고르면 애니메 퀄리티 v2 12장 PNGTuber 표정 세트(512/1024)와 vtube-face-tracker-pc 호환 ZIP(manifest.json 포함)이 바로 만들어지는 무료 오프라인 아바타 제작 앱. 호흡·바운스 미리보기, AI/일러스트 원화 업로드·크로마키·디스필, PNGTube Remix·veadotube mini 가이드, VRoid Studio 3D VRM 점검 포함.">
   <link rel="stylesheet" href="styles.css">
   <!-- 3D 미리보기(선택 · 인터넷 필요)용 import map. 페이지를 열 때는 아무것도 내려받지 않아요. -->
   <script type="importmap">
@@ -39,9 +39,9 @@
     <!-- 첫 화면: 제목 + 한 줄 + 라이브 미리보기 + ZIP 내보내기 주 버튼 1개 -->
     <section class="hero card" aria-labelledby="hero-title">
       <div class="hero-head">
-        <p class="eyebrow">우리 전용 버츄얼 제작 앱 · 무료 MIT · 100% 오프라인</p>
+        <p class="eyebrow">우리 전용 버츄얼 제작 앱 · 무료 MIT · 100% 오프라인 · v2 애니메 퀄리티</p>
         <h1 id="hero-title">내 버츄얼 아바타를 1분 만에 만들어요</h1>
-        <p class="lead">파츠를 고르면 <strong>12장 표정 세트</strong>와 <strong>tracker 호환 ZIP</strong>이 바로 만들어져요.</p>
+        <p class="lead">파츠를 고르면 <strong>셀 채색·보석 눈동자 v2</strong> <strong>12장 표정 세트</strong>와 <strong>tracker 호환 ZIP</strong>이 바로 만들어져요.</p>
       </div>
 
       <div class="hero-preview">
@@ -53,6 +53,14 @@
             <span class="chip chip-soft" id="preview-label">무표정 (눈 뜸)</span>
             <label class="check-inline" for="auto-blink"><input type="checkbox" id="auto-blink" checked><span>자동 깜빡임</span></label>
           </figcaption>
+          <div class="motion-bar" role="group" aria-label="미리보기 실시간 움직임 설정">
+            <label class="check-inline" for="motion-breath"><input type="checkbox" id="motion-breath" checked><span>호흡</span></label>
+            <label class="check-inline" for="motion-bounce"><input type="checkbox" id="motion-bounce"><span>말하기 바운스</span></label>
+            <label class="range-field" for="motion-level"><span>강도 <output id="motion-level-out" for="motion-level">60</output>%</span>
+              <input type="range" id="motion-level" min="0" max="100" step="5" value="60" aria-label="미리보기 움직임 강도">
+            </label>
+          </div>
+          <p class="hint motion-hint" id="motion-hint">호흡·미세 고개 기울기로 살아 움직여요. ‘말하기 바운스’를 켜면 말할 때처럼 통통 튀어요.</p>
         </figure>
       </div>
 
@@ -61,7 +69,14 @@
           <button class="btn btn-primary" id="btn-export-zip" type="button">ZIP으로 내보내기</button>
           <button class="btn btn-light" id="btn-random" type="button">랜덤 캐릭터</button>
         </div>
-        <p class="cta-meta">12장 PNG(512×512) + manifest.json · 압축을 풀어 tracker의 <code>output\pngtuber</code> 폴더에 넣으면 끝</p>
+        <div class="inline-field export-opts">
+          <label class="field-label" for="export-size">출력 해상도</label>
+          <select class="text-input select-input" id="export-size" aria-label="출력 해상도 선택">
+            <option value="512" selected>512 × 512 (기본 · tracker 호환)</option>
+            <option value="1024">1024 × 1024 (고화질)</option>
+          </select>
+        </div>
+        <p class="cta-meta"><span id="export-meta">12장 PNG(512×512) + manifest.json</span> · 압축을 풀어 tracker의 <code>output\pngtuber</code> 폴더에 넣으면 끝</p>
         <p class="status-line" id="export-status" role="status" aria-live="polite">아직 내보내지 않았어요. 파츠를 바꾼 뒤 “ZIP으로 내보내기”를 누르세요.</p>
       </div>
     </section>
@@ -198,19 +213,22 @@
         <div class="panel-head">
           <div>
             <h2>직접 업로드 · 크로마키 제거</h2>
-            <p class="muted">이미 만들어 둔 PNG로 슬롯을 덮어쓸 수 있어요. 업로드한 이미지는 비율을 유지한 채 512×512 투명 캔버스 가운데에 맞춰 저장돼요.</p>
+            <p class="muted">이미 만들어 둔 PNG로 슬롯을 덮어쓸 수 있어요. 업로드한 이미지는 비율을 유지한 채 출력 해상도(512/1024) 투명 캔버스 가운데에 맞춰 저장돼요.</p>
           </div>
         </div>
+
+        <p class="callout honest">AI 일러스트 원화를 그대로 버츄얼로 쓰려면 이 탭에서 슬롯별로 올리세요. <strong>1024×1024 이상 고해상도 원화</strong>를 올려야 고화질 출력에서도 선이 살아 있어요.</p>
 
         <div class="chroma-box">
           <label class="check-inline" for="chroma-enabled"><input type="checkbox" id="chroma-enabled" checked><span>업로드할 때 배경색을 투명으로 제거</span></label>
           <div class="inline-field">
             <label class="color-custom" for="chroma-color"><span>지울 배경색</span><input type="color" id="chroma-color" value="#00FF00" aria-label="지울 배경색 고르기"></label>
-            <label class="range-field" for="chroma-tol"><span>허용 오차 <output id="chroma-tol-out" for="chroma-tol">48</output></span>
+            <label class="range-field" for="chroma-tol"><span>색상 거리 허용 오차 <output id="chroma-tol-out" for="chroma-tol">48</output></span>
               <input type="range" id="chroma-tol" min="0" max="150" step="1" value="48">
             </label>
           </div>
-          <p class="hint">AI로 만든 <code>#00FF00</code> 초록 배경 이미지에 딱 맞춰요. 투명 PNG는 그대로 두려면 체크를 끄세요.</p>
+          <label class="check-inline" for="chroma-despill"><input type="checkbox" id="chroma-despill" checked><span>가장자리 1px 디스필(색 번짐 완화)</span></label>
+          <p class="hint">허용 오차는 배경색과의 <strong>색상 거리</strong>(0~150)예요. 디스필은 배경 경계 1px에 남은 초록·파랑 번짐 색을 중화해요. AI로 만든 <code>#00FF00</code> 초록 배경 이미지에 딱 맞아요. 투명 PNG는 그대로 두려면 제거를 끄세요.</p>
         </div>
 
         <p class="status-line" id="upload-status" role="status" aria-live="polite">아직 업로드한 이미지가 없어요.</p>
@@ -226,6 +244,27 @@
           </div>
         </div>
         <p class="callout">API 키는 <strong>저장하지 않고 이 화면 메모리에만</strong> 둬요. 새로고침하면 사라지고, 로그·파일 어디에도 남지 않아요.</p>
+        <p class="callout honest">코드 도형만으로 프로 원화급은 한계가 있으므로, 진짜 유튜브급 2D는 <strong>고해상도 일러스트/AI 원화를 업로드</strong>하거나 <strong>PNGTube Remix</strong>와 함께 쓰는 걸 권장합니다. 아래 프롬프트 v2는 <code>high quality anime illustration, cel shaded, glossy eyes, clean lineart, live2d-ready bust portrait</code> 키워드로 원화 품질을 끌어올립니다.</p>
+
+        <details class="guide-card" id="pngtube-guide">
+          <summary>PNGTube Remix · veadotube mini 레이어/사용 가이드 (외부 툴 워크플로우)</summary>
+          <div class="guide-body">
+            <h3 class="field-title">PNGTube Remix — 고해상도 일러스트를 입·눈 레이어로 나눠 쓰는 무료 도구</h3>
+            <ul>
+              <li><strong>강점</strong>: 원화를 그대로 살리고 ‘입 열림/닫힘 · 눈 깜빡임’ 레이어를 움직여 Live2D에 가까운 부드러운 2D 버츄얼을 만들어요. 투명 PNG 레이어를 자유롭게 겹치고 물리 진동(머리카락 흔들림)도 붙일 수 있어요.</li>
+              <li><strong>레이어 분리 팁</strong>: 같은 캐릭터 원화를 <em>몸통 / 앞머리 / 눈(뜸·감음) / 입(닫힘·벌림·말하기)</em>로 나눠 PNG로 저장하세요. 이 앱의 <strong>프롬프트 v2</strong>로 표정별 원화를 뽑은 뒤, 투명 배경으로 잘라 레이어별로 쓰면 일관성이 좋아요.</li>
+              <li><strong>내보내기</strong>: 레이어는 투명 PNG(1024px 이상 권장)로, 이 앱에서도 <strong>출력 해상도 1024×1024</strong>로 뽑아 원화 화질을 맞출 수 있어요.</li>
+              <li><strong>가이드</strong>: PNGTube Remix 공식 안내(무료·Windows/macOS)에서 레이어 순서·입/눈 트랙 지정을 확인하세요.</li>
+            </ul>
+            <h3 class="field-title">veadotube mini — 가벼운 무료 PNGTuber 앱</h3>
+            <ul>
+              <li><strong>강점</strong>: 3종 상태(idle · talking · blinking)만으로 초보자도 바로 송출할 수 있어요. 설치가 가볍고 OBS 브라우저 소스/창 캡처로 바로 연결돼요.</li>
+              <li><strong>사용법</strong>: 이 앱이 만든 ZIP의 <code>idle_open.png</code> · <code>talk_open.png</code> · <code>blink_closed.png</code> (또는 <code>blink_talk.png</code>)를 그대로 넣으면 끝! <code>manifest.json</code>의 <code>veadotube_mini_hint</code>도 같은 안내예요.</li>
+              <li><strong>추가 감정</strong>: happy · sad · angry · surprised · shy · sleepy · wink_left · wink_right 8장으로 표정 전환도 가능해요.</li>
+            </ul>
+            <p class="hint">송출(OBS) · 마이크/웹캠 얼굴 트래킹 · VMC/VRChat 연동은 이 tracker의 <code>vtube-face-tracker-pc</code>와 함께 쓰면 됩니다. 이 앱은 ‘아바타 이미지 세트 제작’까지만 담당해요(정직 안내).</p>
+          </div>
+        </details>
 
         <div class="field-group">
           <label class="field-label" for="ai-desc">캐릭터 한 줄 설명</label>
@@ -293,6 +332,25 @@
             <p class="muted">파일은 이 브라우저 밖으로 나가지 않아요. 순수 JS 파서로 VRM 0.x / 1.0, ARKit 52, 핵심 12, 세부 감정 프리셋 누락을 점검해요.</p>
           </div>
         </div>
+
+        <details class="guide-card" id="vroid-guide">
+          <summary>VRoid Studio 3분 빠른 제작 가이드 — 무료 설치 → 파츠 조합 → VRM 내보내기 → 이 화면 점검</summary>
+          <div class="guide-body">
+            <ol class="guide-steps">
+              <li><strong>무료 설치</strong>: VRoid Studio(<code>vroid.com</code>)를 내려받아 설치하고 ‘새 모델 만들기’를 눌러요.</li>
+              <li><strong>파츠 조합</strong>: 헤어·얼굴·의상·액세서리 프리셋을 고르고, 표정(Expression) 탭에서 joy·sorrow·angry·fun·surprised·blink 등 기본 표정을 켜 둬요.</li>
+              <li><strong>VRM 내보내기</strong>: 오른쪽 위 ‘내보내기’ → <code>.vrm</code>(VRM 0.x 또는 1.0)으로 저장해요.</li>
+              <li><strong>이 화면 점검</strong>: 아래 점선 상자에 <code>.vrm</code>을 올려 ARKit 52 · 핵심 12 · 9감정 대응 누락을 확인하고, ‘3D로 미리보기’로 표정이 움직이는지 봐요.</li>
+            </ol>
+            <p class="hint">VRoid Studio는 무료이며 만든 모델은 개인 방송·유튜브에 쓸 수 있어요(이용 약관 확인). 샘플 모델로 프리셋을 먼저 켜 두면 표정 호환성이 좋아집니다 — 빼먹은 표정은 이 점검 리포트가 정확히 짚어 줘요.</p>
+          </div>
+        </details>
+
+        <div class="cta-row stage-link-row">
+          <a class="btn btn-light btn-small" id="btn-vrm-stage" href="../vrm-stage.html" target="_blank" rel="noopener">3D VRM 웹 스테이지 열기</a>
+          <span class="hint" id="vrm-stage-hint">tracker ZIP의 docs\avatar-studio 폴더에서 열면 ../vrm-stage.html 3D 스테이지로 바로 이동해요.</span>
+        </div>
+
         <p class="callout honest">프로급 3D 의상·헤어 조형은 무료 <strong>VRoid Studio</strong>를 권장하며, 완성한 .vrm을 여기에 올려 표정·호환성을 바로 점검할 수 있습니다.</p>
 
         <div class="dropzone" id="vrm-drop" tabindex="0" role="button" aria-label="VRM 파일 선택 또는 여기에 끌어다 놓기">
